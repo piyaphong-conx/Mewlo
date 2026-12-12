@@ -39,6 +39,123 @@ const opt = (id, label, value) =>
   ">" +
   esc(label) +
   "</option>";
+const ask = document.querySelector("#ask");
+let askDone;
+const ui = {
+  open(kind, message, o = {}) {
+    if (askDone)
+      askDone(
+        kind === "confirm" ? false : kind === "prompt" ? null : undefined,
+      );
+    const danger = !!o.danger,
+      trigger = document.activeElement,
+      prompt = kind === "prompt";
+    ask.className = danger ? "danger" : "";
+    ask.dataset.kind = kind;
+    ask.innerHTML =
+      '<form method="dialog" class="stack askbox"><div class="askicon">' +
+      icon(
+        danger
+          ? "triangle-alert"
+          : prompt
+            ? "pencil"
+            : kind === "alert"
+              ? "info"
+              : "circle-help",
+      ) +
+      '</div><h2 id="ask-title">' +
+      esc(o.title || "MAX Music") +
+      '</h2><p id="ask-text">' +
+      esc(message) +
+      "</p>" +
+      (prompt
+        ? '<input name="value" maxlength="' +
+          (o.maxLength || 50) +
+          '" value="' +
+          esc(o.value || "") +
+          '" placeholder="' +
+          esc(o.placeholder || "") +
+          '" aria-label="' +
+          esc(o.label || message) +
+          '" autocomplete="off">'
+        : "") +
+      '<div class="askbuttons">' +
+      (kind === "alert"
+        ? ""
+        : '<button type="button" class="ghost" data-ask="cancel">' +
+          esc(o.cancelText || "ยกเลิก") +
+          "</button>") +
+      '<button type="submit" class="' +
+      (danger ? "dangerbtn" : "primary") +
+      '" data-ask="ok">' +
+      esc(o.okText || (kind === "alert" ? "ตกลง" : "ยืนยัน")) +
+      "</button></div></form>";
+    lucide.createIcons();
+    if (!ask.open) ask.showModal();
+    const input = ask.querySelector("input");
+    (
+      input ||
+      ask.querySelector('[data-ask="cancel"]') ||
+      ask.querySelector('[data-ask="ok"]')
+    ).focus();
+    if (input) input.select();
+    return new Promise((resolve) => {
+      askDone = (ok) => {
+        askDone = null;
+        const value = input ? input.value.trim() : undefined;
+        if (ask.open) ask.close();
+        ask.innerHTML = "";
+        if (trigger && trigger.isConnected && trigger !== document.body)
+          trigger.focus({ preventScroll: true });
+        resolve(
+          kind === "confirm"
+            ? ok
+            : kind === "prompt"
+              ? ok
+                ? value
+                : null
+              : undefined,
+        );
+      };
+    });
+  },
+  confirm(message, o) {
+    return ui.open("confirm", message, o);
+  },
+  alert(message, o) {
+    return ui.open("alert", message, o);
+  },
+  prompt(message, o) {
+    return ui.open("prompt", message, o);
+  },
+};
+ask.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ask]");
+  if (b) askDone?.(b.dataset.ask === "ok");
+  else if (e.target === ask && ask.dataset.kind !== "alert") askDone?.(false);
+  else if (e.target === ask) askDone?.(true);
+});
+ask.addEventListener("submit", (e) => {
+  e.preventDefault();
+  askDone?.(true);
+});
+ask.addEventListener("cancel", (e) => {
+  e.preventDefault();
+  askDone?.(ask.dataset.kind === "alert");
+});
+ask.addEventListener("keydown", (e) => {
+  if (e.key !== "Tab") return;
+  const f = [...ask.querySelectorAll("button, input")];
+  if (!f.length) return;
+  const i = f.indexOf(document.activeElement);
+  if (e.shiftKey && i <= 0) {
+    e.preventDefault();
+    f[f.length - 1].focus();
+  } else if (!e.shiftKey && i === f.length - 1) {
+    e.preventDefault();
+    f[0].focus();
+  }
+});
 function tell(s) {
   toast.hidden = false;
   toast.textContent = s;
@@ -153,11 +270,11 @@ function player() {
     '<small id="countdown"></small></section>' +
     '<section class="sheet">' +
     (a
-      ? "<form>" +
+      ? "<form novalidate>" +
         icon("link-2") +
-        '<input required name="input" placeholder="วางลิงก์ YouTube เพื่อขอเพลง" aria-label="ลิงก์ YouTube"><button class="primary" aria-label="เพิ่มเพลง">' +
+        '<input required name="input" placeholder="วางลิงก์ YouTube เพื่อขอเพลง" aria-label="ลิงก์ YouTube" aria-describedby="input-error"><button class="primary" aria-label="เพิ่มเพลง">' +
         icon("plus") +
-        "เพิ่มเพลง</button></form>"
+        'เพิ่มเพลง</button><small class="fielderror" id="input-error" hidden></small></form>'
       : "<p>ห้องนี้ปิดการควบคุมเพลงชั่วคราว</p>") +
     '<div class="line wrap playlistbar">' +
     btn("page:history", "history", "ประวัติ") +
@@ -318,6 +435,8 @@ function draw() {
   const input = root.querySelector("input[name=input]");
   if (input && old) {
     input.value = old.value;
+    const oldErr = old.form?.querySelector(".fielderror");
+    if (oldErr && !oldErr.hidden) showFieldError(input, oldErr.textContent);
     if (focus) input.focus({ preventScroll: true });
   }
   if (scroll && root.querySelector(".list"))
@@ -355,7 +474,7 @@ async function sync() {
         root.innerHTML =
           '<div class="welcome"><img src="/sakura.webp" alt="MAX Music • Cyber Cat"><h2>เข้าห้อง ' +
           esc(r.name) +
-          '</h2><p>ตั้งชื่อเล่นเพื่อขอเพลง</p><form><input required maxlength="24" name="input" placeholder="ชื่อเล่นของคุณ"><button class="primary">เข้าห้อง</button></form></div>';
+          '</h2><p>ตั้งชื่อเล่นเพื่อขอเพลง</p><form novalidate><input required maxlength="24" name="input" placeholder="ชื่อเล่นของคุณ" aria-label="ชื่อเล่น" aria-describedby="input-error"><button class="primary">เข้าห้อง</button><small class="fielderror" id="input-error" hidden></small></form></div>';
       return;
     }
     if (!r.room) return;
@@ -377,11 +496,69 @@ async function sync() {
     tell("ขาดการเชื่อมต่อ กำลังลองใหม่");
   }
 }
+function showFieldError(input, msg) {
+  const box = input.form?.querySelector(".fielderror");
+  if (!box) return;
+  box.textContent = msg;
+  box.hidden = false;
+  input.setAttribute("aria-invalid", "true");
+  input.form.classList.add("invalid");
+}
+function clearFieldError(input) {
+  const box = input.form?.querySelector(".fielderror");
+  if (box) {
+    box.textContent = "";
+    box.hidden = true;
+  }
+  input.removeAttribute("aria-invalid");
+  input.form?.classList.remove("invalid");
+}
+function youtubeLink(val) {
+  if (val === "!tone") return true;
+  let u;
+  try {
+    u = new URL(val);
+  } catch {
+    return false;
+  }
+  if (
+    !["http:", "https:"].includes(u.protocol) ||
+    u.username ||
+    u.password ||
+    ![
+      "www.youtube.com",
+      "youtube.com",
+      "music.youtube.com",
+      "m.youtube.com",
+      "youtu.be",
+    ].includes(u.hostname)
+  )
+    return false;
+  if (/^[\w-]{2,100}$/.test(u.searchParams.get("list") || "")) return true;
+  const id =
+    u.hostname === "youtu.be" ? u.pathname.slice(1) : u.searchParams.get("v");
+  return /^[a-zA-Z0-9_-]{11}$/.test(id || "");
+}
+root.oninput = (e) => {
+  if (e.target.name === "input") clearFieldError(e.target);
+};
 root.onsubmit = (e) => {
   e.preventDefault();
+  if (e.target.closest("#ask")) return;
   const input = e.target.elements.input;
   const val = input.value.trim();
-  if (!val) return;
+  const welcome = !!e.target.closest(".welcome");
+  if (!val) {
+    showFieldError(input, welcome ? "กรุณากรอกชื่อเล่น" : "กรุณาวางลิงก์ YouTube");
+    input.focus();
+    return;
+  }
+  if (!welcome && !youtubeLink(val)) {
+    showFieldError(input, "ลิงก์ YouTube ไม่ถูกต้อง");
+    input.focus();
+    return;
+  }
+  clearFieldError(input);
   input.value = "";
   if (!e.target.closest(".welcome") && /[?&]list=/.test(val))
     return playlist(val);
@@ -424,7 +601,11 @@ document.onclick = async (e) => {
   if (["remove", "stop", "clear"].includes(cmd)) {
     const a = await api(cmd, arg);
     if (!a.id) return tell(a.error || "กรุณาลองใหม่");
-    if (confirm(a.question)) return act("confirm", a.id);
+    const ok = await ui.confirm(a.question, {
+      danger: true,
+      okText: { clear: "ล้างคิว", stop: "หยุดและล้างคิว", remove: "ลบเพลง" }[cmd],
+    });
+    if (ok) return act("confirm", a.id);
     return;
   }
   if (cmd === "page") {
@@ -477,7 +658,19 @@ document.onclick = async (e) => {
     });
     return;
   }
-  if (["disable", "rotate"].includes(cmd) && !confirm("ยืนยันการดำเนินการนี้หรือไม่?"))
+  if (
+    ["disable", "rotate"].includes(cmd) &&
+    !(await ui.confirm(
+      cmd === "rotate"
+        ? "เปลี่ยนลิงก์ห้องหรือไม่? ลิงก์เดิมของแขกจะใช้ไม่ได้"
+        : d.disabled
+          ? "เปิดใช้งานเซิร์ฟเวอร์นี้อีกครั้งหรือไม่?"
+          : "ระงับเซิร์ฟเวอร์นี้หรือไม่? ผู้ใช้จะควบคุมเพลงไม่ได้",
+      cmd === "disable" && !d.disabled
+        ? { danger: true, okText: "ระงับเซิร์ฟเวอร์" }
+        : { okText: cmd === "rotate" ? "เปลี่ยนลิงก์" : "เปิดใช้งาน" },
+    ))
+  )
     return;
   act(cmd, arg);
 };
