@@ -3,3 +3,5 @@ node_modules/
 *.ogg
 vendor/
 *.log
+.env.*
+!.env.example

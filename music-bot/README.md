@@ -1,9 +1,34 @@
-# Music Bot
-1. ที่ https://discord.com/developers/applications เลือก New Application แล้วเปิด Message Content Intent ในหน้า Bot
-2. ใน Installation เลือก Guild Install และ scope bot ให้สิทธิ์ View Channels, Send Messages, Connect และ Speak จากนั้นใช้ลิงก์ติดตั้งในเซิร์ฟเวอร์ที่คุณดูแล
-3. ใน Discord เปิด Developer Mode แล้วคลิกขวาห้องข้อความสำหรับขอเพลง เลือก Copy Channel ID
-4. เปิด .env ด้วย Notepad ใส่ DISCORD_TOKEN และ TEXT_CHANNEL_ID หลังเครื่องหมาย = ห้ามแชร์โทเคน
-5. เปิด PowerShell ในโฟลเดอร์นี้แล้วรัน npm start รอ Ready เข้าห้องเสียงปกติ พิมพ์ !tone ในห้องข้อความที่ตั้งไว้ ฟังเสียงทดสอบ 2 วินาที แล้วส่งลิงก์เดี่ยวทั้งข้อความ
-6. ใช้ !queue ดู 20 รายการแรก, !skip ข้าม, !stop ล้างคิวและออก ทุกคนในห้องเสียงเดียวกันที่ส่งข้อความในห้องขอเพลงได้ใช้คำสั่งได้ บอตออกหลังคิวว่าง 60 วินาที คิวอยู่ในหน่วยความจำ
-ใช้เฉพาะแหล่งเสียงที่ได้รับอนุญาตให้เข้าถึงและส่งต่อ
-ติดตั้งใหม่ด้วย Node 24, Python, FFmpeg ใน PATH แล้วรัน npm ci และ python -m pip install -t vendor -r requirements.txt
+# MAX Music
+
+บอต Discord สำหรับหนึ่งเซิร์ฟเวอร์ หนึ่งห้องข้อความ และหนึ่งห้องเสียงในเวลาเดียวกัน
+
+## วิธีใช้
+
+เข้าห้องเสียงแล้วส่งลิงก์ YouTube ในห้องขอเพลง หรือใช้ /play url คิวรับครั้งละหนึ่งเพลง แม้ลิงก์จะมี Mix แนบมา ใช้เฉพาะเนื้อหาที่ได้รับอนุญาตให้เข้าถึงและส่งต่อ การเล่นขึ้นกับความพร้อมของต้นทาง
+
+| คำสั่ง | การทำงาน |
+|---|---|
+| /play, /now, /queue | เพิ่มเพลง ดูเพลงปัจจุบัน ดูคิว |
+| /pause, /resume, /skip | พัก เล่นต่อ ข้ามเพลง |
+| /remove position, /clear | ลบตามเลขคิวหรือล้างเฉพาะเพลงที่รอ |
+| /stop | หยุด ล้างคิว และออกจากห้อง |
+| /tone, /help | เสียงทดสอบสองวินาทีและคู่มือ |
+
+ใช้ ! แทน / ได้ เช่น !remove 2 ผู้ควบคุมต้องอยู่ห้องเสียงเดียวกับบอต คิวเก็บใน RAM ได้ 30 เพลงที่รอและหายเมื่อรีสตาร์ต บอตออกเมื่อคิวว่าง 60 วินาที
+
+## ติดตั้ง
+
+1. ใช้ Node.js 24, Python 3.14 และ FFmpeg ที่เรียกผ่าน PATH ได้
+2. สร้างบอตที่ https://discord.com/developers/applications เปิด Message Content Intent ติดตั้งแบบ Guild Install พร้อม bot และ applications.commands ให้สิทธิ์ View Channels, Send Messages, Embed Links, Connect และ Speak
+3. ใน PowerShell ที่โฟลเดอร์โปรเจกต์ รันคำสั่งด้านล่าง
+
+~~~powershell
+npm ci
+python -m pip install -t vendor -r requirements.txt
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+~~~
+
+4. ใส่ DISCORD_TOKEN และ TEXT_CHANNEL_ID ใน .env โดยใช้รหัสห้องข้อความจากโหมดนักพัฒนา ห้ามเผยแพร่ไฟล์นี้
+5. รัน npm test และ npm run probe เพื่อตรวจระบบเสียงในเครื่อง จากนั้น npm start เพื่อเริ่มบอตและลงทะเบียนคำสั่งในเซิร์ฟเวอร์ รอ Registered 11 แล้วลอง /tone ใน Discord
+
+หากลงทะเบียนคำสั่งไม่ได้ ตรวจการติดตั้งแอปและสิทธิ์ในห้องก่อน รันบอตเพียงหนึ่งโปรเซสต่อโทเคน

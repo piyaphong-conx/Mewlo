@@ -1,19 +1,23 @@
 {
   "name": "music-bot",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "MAX Music for a single Discord voice session",
+  "main": "bot.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node --env-file=.env bot.js"
+    "test": "node --test",
+    "start": "node --env-file=.env bot.js",
+    "probe": "node bot.js !tone"
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
   "type": "commonjs",
   "dependencies": {
     "@discordjs/voice": "^0.19.2",
     "discord.js": "^14.28.1",
     "opusscript": "^0.0.8"
+  },
+  "private": true,
+  "devDependencies": {
+    "prettier": "^3.10.2"
   }
 }

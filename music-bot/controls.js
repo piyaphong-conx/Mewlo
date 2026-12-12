@@ -1,0 +1,94 @@
+const {
+  SlashCommandBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  EmbedBuilder,
+  escapeMarkdown,
+} = require("discord.js");
+const descriptions = {
+  play: "เพิ่มลิงก์ YouTube หนึ่งเพลง",
+  pause: "พักเพลง",
+  resume: "เล่นต่อ",
+  skip: "ข้ามเพลง",
+  stop: "ล้างคิวและออกจากห้อง",
+  queue: "ดูคิวเพลง",
+  remove: "ลบเพลงในคิวตามลำดับ",
+  clear: "ล้างคิวโดยเล่นเพลงปัจจุบันต่อ",
+  now: "ดูเพลงที่กำลังเล่น",
+  help: "ดูคำสั่งทั้งหมด",
+  tone: "เล่นเสียงทดสอบสองวินาที",
+};
+const commands = Object.entries(descriptions).map(([name, desc]) => {
+  const c = new SlashCommandBuilder().setName(name).setDescription(desc);
+  if (name === "play")
+    c.addStringOption((o) =>
+      o.setName("url").setDescription("ลิงก์ YouTube").setRequired(true),
+    );
+  if (name === "remove")
+    c.addIntegerOption((o) =>
+      o
+        .setName("position")
+        .setDescription("ลำดับในคิว")
+        .setMinValue(1)
+        .setMaxValue(30)
+        .setRequired(true),
+    );
+  return c.toJSON();
+});
+function list(q, current) {
+  return [
+    "🎧 " + (current ? current.title : "ยังไม่มีเพลงที่เล่น"),
+    "คิวถัดไป (" + q.length + "/30)",
+    ...q.map((t, i) => i + 1 + ". " + t.title.slice(0, 46)),
+  ].join("\n");
+}
+function panel(t, paused) {
+  const embed = new EmbedBuilder()
+    .setColor(0x5865f2)
+    .setAuthor({ name: paused ? "MAX Music • พักเพลง" : "MAX Music • กำลังเล่น" })
+    .setTitle(t.title)
+    .setFooter({ text: "ขอโดย " + t.by });
+  if (t.url !== "!tone")
+    embed
+      .setURL(t.url)
+      .setThumbnail(
+        "https://i.ytimg.com/vi/" + t.url.slice(-11) + "/hqdefault.jpg",
+      );
+  const row = new ActionRowBuilder();
+  for (const [name, label] of [
+    [paused ? "resume" : "pause", paused ? "เล่นต่อ" : "พัก"],
+    ["skip", "ข้าม"],
+    ["queue", "ดูคิว"],
+    ["stop", "หยุด"],
+  ]) {
+    row.addComponents(
+      new ButtonBuilder()
+        .setCustomId("max:" + t.key + ":" + name)
+        .setLabel(label)
+        .setStyle(name === "stop" ? ButtonStyle.Danger : ButtonStyle.Secondary),
+    );
+  }
+  return { embeds: [embed], components: [row] };
+}
+async function title(t) {
+  if (t.url === "!tone") return;
+  try {
+    const r = await fetch(
+      "https://www.youtube.com/oembed?format=json&url=" +
+        encodeURIComponent(t.url),
+      { signal: AbortSignal.timeout(5000) },
+    );
+    if (r.ok)
+      t.title = escapeMarkdown(
+        (await r.json()).title.replace(/[\r\n]/g, " "),
+      ).slice(0, 180);
+  } catch {}
+}
+module.exports = { commands, descriptions, list, panel, title };
+function checkControl(vc, active, key, actual) {
+  if (!vc) return "กรุณาเข้าห้องเสียงก่อน";
+  if (active && active !== vc.id) return "กรุณาเข้าห้องเสียงเดียวกับบอต";
+  if (key && actual !== key) return "ปุ่มนี้เป็นของเพลงก่อนหน้า";
+}
+module.exports.checkControl = checkControl;
