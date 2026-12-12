@@ -49,7 +49,6 @@ class Session {
           seq: 0,
           volume: 80,
           guest: true,
-          limit: 5,
         };
     this.p = v.createAudioPlayer();
     this.p.on("playing", () => {
@@ -255,6 +254,19 @@ class Session {
     );
     if (err) return err;
     if (this.s.disabled) return "เซิร์ฟเวอร์ถูกระงับ";
+    if (cmd === "move") {
+      const [from, to] = String(arg).trim().split(/\s+/).map(Number);
+      const q = this.s.queue;
+      if (
+        !Number.isInteger(from) ||
+        !Number.isInteger(to) ||
+        !q[from - 1] ||
+        !q[to - 1]
+      )
+        return "ตรวจเลขลำดับจาก /queue";
+      arg = { key: q[from - 1].key, target: q[to - 1].key };
+    }
+    if (cmd === "volume" && /^\d{1,3}$/.test(String(arg))) arg = Number(arg);
     if (cmd === "leave") {
       if (!this.conn) return "บอตไม่ได้อยู่ในห้องเสียง";
       this.leave(true, "ออกตามคำสั่ง /leave");
@@ -295,18 +307,29 @@ class Session {
       return "บันทึกแล้ว";
     }
     if (s.disabled) return "เซิร์ฟเวอร์ถูกระงับ";
-    if (guest && (!s.guest || !["play", "remove"].includes(cmd)))
+    if (
+      guest &&
+      (!s.guest ||
+        ![
+          "play",
+          "remove",
+          "clear",
+          "move",
+          "mode",
+          "pause",
+          "resume",
+          "skip",
+          "stop",
+          "volume",
+        ].includes(cmd))
+    )
       return "ไม่มีสิทธิ์";
     let event;
     if (cmd === "play" || cmd === "tone") {
       const url = cmd === "tone" ? "!tone" : parse(String(arg));
       if (!url || (cmd === "play" && url === "!tone"))
         return "ลิงก์ YouTube ไม่ถูกต้อง";
-      if (
-        q.length >= 30 ||
-        (guest && q.filter((x) => x.owner === id).length >= s.limit)
-      )
-        return "คิวเต็มแล้ว";
+      if (q.length >= 30) return "คิวเต็มแล้ว";
       const item = {
         key: randomUUID(),
         url,
@@ -323,12 +346,7 @@ class Session {
       const index = discord
         ? Number(arg) - 1
         : q.findIndex((x) => x.key === arg);
-      if (
-        !Number.isInteger(index) ||
-        !q[index] ||
-        (guest && q[index].owner !== id)
-      )
-        return "ลบรายการนี้ไม่ได้";
+      if (!Number.isInteger(index) || !q[index]) return "ลบรายการนี้ไม่ได้";
       event = "ลบ " + q.splice(index, 1)[0].title;
       this.order();
     } else if (cmd === "clear") {
@@ -356,15 +374,11 @@ class Session {
     ) {
       s.voice = arg;
       event = "เลือก " + this.channel.name;
-    } else if (
-      cmd === "mode" &&
-      admin &&
-      ["manual", "fair", "fifo"].includes(arg)
-    ) {
+    } else if (cmd === "mode" && ["manual", "fair", "fifo"].includes(arg)) {
       s.mode = arg;
       this.order();
       event = "โหมด " + arg;
-    } else if (cmd === "move" && admin) {
+    } else if (cmd === "move") {
       const from = q.findIndex((x) => x.key === arg?.key),
         to = q.findIndex((x) => x.key === arg?.target);
       if (from < 0 || to < 0) return "ไม่พบรายการ";
@@ -373,7 +387,6 @@ class Session {
       event = "จัดลำดับคิวเอง";
     } else if (
       cmd === "volume" &&
-      admin &&
       Number.isInteger(arg) &&
       arg >= 0 &&
       arg <= 100

@@ -120,7 +120,9 @@ async function route(i, r) {
       r.discord(
         i.member,
         cmd,
-        i.options?.get("url")?.value ?? i.options?.get("position")?.value,
+        cmd === "move"
+          ? [i.options.getInteger("from"), i.options.getInteger("to")].join(" ")
+          : i.options?.data?.[0]?.value,
         key === "room" ? undefined : key,
       ),
     );

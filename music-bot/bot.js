@@ -15,9 +15,11 @@ client.on("messageCreate", (m) => {
   const say = (data) => m.channel.send(data).catch(log);
   const s = m.content.trim();
   if (parse(s) && s !== "!tone") return void say(handle(m.member, "play", s));
-  const [cmd, arg] = s.slice(1).split(/\s+/);
+  const [cmd, arg, dest] = s.slice(1).split(/\s+/);
   if (s.startsWith("!") && Object.hasOwn(descriptions, cmd))
-    void say(handle(m.member, cmd, arg));
+    void say(
+      handle(m.member, cmd, cmd === "move" ? [arg, dest].join(" ") : arg),
+    );
 });
 client.on("interactionCreate", (i) => {
   if (

@@ -28,8 +28,22 @@ test("recovery, isolation, and guest permissions", () => {
   const saved = new Session(room, db);
   assert.equal(saved.s.queue.length, 1);
   saved.act({ id: "b", by: "A" }, "remove", saved.s.queue[0].key);
-  saved.act({ id: "b", by: "A" }, "clear");
-  assert.equal(saved.s.queue.length, 1);
+  assert.equal(saved.s.queue.length, 0);
+  const guest = { id: "b", by: "B" };
+  saved.s.queue.push(
+    { key: "1", owner: "a", title: "a" },
+    { key: "2", owner: "b", title: "b" },
+  );
+  saved.act(guest, "move", { key: "2", target: "1" });
+  assert.equal(saved.s.queue[0].key, "2");
+  saved.act(guest, "volume", 45);
+  assert.equal(saved.s.volume, 45);
+  saved.act(guest, "clear");
+  assert.equal(saved.s.queue.length, 0);
+  for (const cmd of ["voice", "rotate", "disable", "guest", "tone"])
+    assert.equal(saved.act(guest, cmd), "ไม่มีสิทธิ์");
+  saved.s.guest = false;
+  assert.equal(saved.act(guest, "clear"), "ไม่มีสิทธิ์");
   assert.equal(
     new Session({ guild: { ...room.guild, id: "2" } }, db).s.queue.length,
     0,
@@ -172,4 +186,22 @@ test("join holds recovered songs until requested, leave keeps queue", () => {
   assert.equal(r.conn, null);
   r.discord(member, "resume");
   assert.equal(r.hold, false);
+});
+test("voice controls respect active room and support queue positions and volume", () => {
+  const { r } = fixture();
+  const m = { id: "b", displayName: "B", voice: { channel: { id: "active" } } };
+  r.conn = { joinConfig: { channelId: "active" } };
+  r.s.queue = [
+    { key: "1", owner: "a" },
+    { key: "2", owner: "a" },
+  ];
+  r.discord(m, "move", "2 1");
+  assert.equal(r.s.queue[0].key, "2");
+  r.discord(m, "volume", "0");
+  assert.equal(r.s.volume, 0);
+  r.discord(m, "remove", 1);
+  assert.equal(r.s.queue.length, 1);
+  m.voice.channel.id = "other";
+  r.discord(m, "clear");
+  assert.equal(r.s.queue.length, 1);
 });

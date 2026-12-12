@@ -60,7 +60,25 @@ r.s.voice = "1";
     );
     await m.waitForTimeout(700);
     await m.screenshot({ path: "data/mobile.png" });
-    await m.click(".row button");
+    await p.fill("[name=input]", "https://youtu.be/Jg8YnXJ_kv4");
+    await p.press("[name=input]", "Enter");
+    await m.waitForSelector(".row:nth-child(2)");
+    await m.click('[data-do="up:1"]');
+    await p.waitForFunction(
+      () => document.querySelector(".row .grow small")?.textContent === "MAX",
+    );
+    await m.click('.row:first-child [aria-label="ลบเพลง"]');
+    await p.waitForFunction(
+      () =>
+        document.querySelectorAll(".row").length === 1 &&
+        document.querySelector(".row .grow small").textContent === "Alice",
+    );
+    await m.locator('[data-setting="volume"]').fill("45");
+    await p.waitForFunction(
+      () => document.querySelector('[data-setting="volume"]').value === "45",
+    );
+    m.once("dialog", (d) => d.accept());
+    await m.click('[data-do="clear"]');
     await p.waitForSelector(".empty");
     await p.click("header [data-do=share]");
     await p.waitForFunction(

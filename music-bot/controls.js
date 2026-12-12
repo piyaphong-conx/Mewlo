@@ -15,6 +15,9 @@ const extra = {
   panel: "สร้างหรืออัปเดตแผงขอเพลง",
 };
 const descriptions = {
+  move: "ย้ายเพลงตามเลขคิว เช่น 3 ไป 1",
+  volume: "ปรับระดับเสียง 0–100",
+  mode: "เลือกวิธีจัดคิว",
   join: "เรียกบอตเข้าห้องเสียง",
   leave: "ออกโดยเก็บคิวไว้",
   play: "เพิ่มลิงก์ YouTube หนึ่งเพลง",
@@ -35,6 +38,40 @@ const commands = Object.entries({ ...descriptions, ...extra }).map(
     if (["panel", "resetlink"].includes(name))
       c.setDefaultMemberPermissions(
         require("discord.js").PermissionFlagsBits.ManageGuild,
+      );
+    if (name === "move")
+      for (const [key, label] of [
+        ["from", "ลำดับเดิม"],
+        ["to", "ลำดับใหม่"],
+      ])
+        c.addIntegerOption((o) =>
+          o
+            .setName(key)
+            .setDescription(label)
+            .setMinValue(1)
+            .setMaxValue(30)
+            .setRequired(true),
+        );
+    if (name === "volume")
+      c.addIntegerOption((o) =>
+        o
+          .setName("level")
+          .setDescription("ระดับเสียงรวม 0–100")
+          .setMinValue(0)
+          .setMaxValue(100)
+          .setRequired(true),
+      );
+    if (name === "mode")
+      c.addStringOption((o) =>
+        o
+          .setName("order")
+          .setDescription("เรียงคิว")
+          .setRequired(true)
+          .addChoices(
+            { name: "Fair Queue", value: "fair" },
+            { name: "มาก่อนเล่นก่อน", value: "fifo" },
+            { name: "จัดเอง", value: "manual" },
+          ),
       );
     if (name === "play")
       c.addStringOption((o) =>

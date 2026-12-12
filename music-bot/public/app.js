@@ -63,7 +63,7 @@ async function act(cmd, arg) {
   }
 }
 function row(t, i, history = false) {
-  const move = d.admin && !history;
+  const move = (d.admin || d.guest) && !d.disabled && !history;
   return (
     '<div class="row" data-key="' +
     t.key +
@@ -88,15 +88,13 @@ function row(t, i, history = false) {
               ? btn("down:" + i, "chevron-down", "", "ghost", "เลื่อนลง")
               : "")
           : "") +
-        (move || t.mine
-          ? btn("remove:" + t.key, "x", "", "ghost", "ลบเพลง")
-          : "")) +
+        (move ? btn("remove:" + t.key, "x", "", "ghost", "ลบเพลง") : "")) +
     "</div>"
   );
 }
 function player() {
   const t = d.current,
-    a = d.admin;
+    a = (d.admin || d.guest) && !d.disabled;
   const wave = Array.from(
     { length: 65 },
     (_, i) =>
@@ -151,13 +149,13 @@ function player() {
       : "") +
     '<small id="countdown"></small></section>' +
     '<section class="sheet">' +
-    (a || d.guest
+    (a
       ? "<form>" +
         icon("link-2") +
         '<input required name="input" placeholder="วางลิงก์ YouTube เพื่อขอเพลง" aria-label="ลิงก์ YouTube"><button class="primary" aria-label="เพิ่มเพลง">' +
         icon("plus") +
         "เพิ่มเพลง</button></form>"
-      : "<p>ห้องนี้พักการขอเพลงชั่วคราว</p>") +
+      : "<p>ห้องนี้ปิดการควบคุมเพลงชั่วคราว</p>") +
     '<div class="spread"><div class="line"><h2>คิวถัดไป</h2><span class="badge">' +
     d.queue.length +
     "</span></div>" +
@@ -182,7 +180,7 @@ function player() {
       : '<div class="empty"><div class="disc">' +
         icon("list-music") +
         '</div><h3>ยังไม่มีเพลงในคิว</h3><p class="muted">เพิ่มเพลงจากลิงก์ YouTube หรือส่งใน Discord</p>' +
-        (a ? btn("share", "qr-code", "ชวนเพื่อนขอเพลง") : "") +
+        (d.admin ? btn("share", "qr-code", "ชวนเพื่อนขอเพลง") : "") +
         "</div>") +
     "</div></section></div>"
   );
@@ -244,7 +242,11 @@ function other() {
     "<br><h3>" +
     esc(d.name) +
     '</h3><div class="line wrap">' +
-    btn("guest", "users", d.guest ? "ปิดการขอเพลงของแขก" : "เปิดให้แขกขอเพลง") +
+    btn(
+      "guest",
+      "users",
+      d.guest ? "ปิดการควบคุมเพลงของแขก" : "เปิดให้แขกควบคุมเพลง",
+    ) +
     btn("rotate", "refresh-cw", "เปลี่ยนลิงก์ห้อง") +
     btn(
       "disable",
