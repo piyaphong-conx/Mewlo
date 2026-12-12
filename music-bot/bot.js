@@ -115,7 +115,7 @@ else {
     },
   };
   client.on("voiceStateUpdate", (old, now) =>
-    rooms.get(now.guild.id)?.audience(),
+    rooms.get(now.guild.id)?.voiceUpdate(old, now),
   );
   setInterval(() => {
     for (const r of rooms.values()) if (r.current) r.save();

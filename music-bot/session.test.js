@@ -45,3 +45,98 @@ test("leave after 15 minutes of no listeners", (t) => {
   t.mock.timers.tick(1);
   assert.equal(r.conn, null);
 });
+function recoveryFixture(t) {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 100 });
+  const { r, room, db } = fixture();
+  const guild = room.guild;
+  guild.client = { user: { id: "bot" } };
+  guild.available = true;
+  guild.members = { me: { voice: { channelId: "voice" } } };
+  r.s.voice = "voice";
+  guild.channels.cache.set("voice", {
+    id: "voice",
+    type: 2,
+    members: new Collection([["a", { user: { bot: false } }]]),
+  });
+  const c = (r.conn = new (require("events").EventEmitter)());
+  c.state = { status: "ready", subscription: {} };
+  c.attempts = 0;
+  c.rejoin = () => {
+    c.attempts++;
+  };
+  c.destroy = () => {
+    c.state.status = "destroyed";
+  };
+  c.change = (next) => {
+    const old = c.state;
+    c.state = { subscription: {}, ...next };
+    c.emit("stateChange", old, c.state);
+  };
+  r.cancelMonitor = require("./recovery").monitor(r, c);
+  r.current = {
+    key: "first",
+    offset: 10,
+    r: { playbackDuration: 2500 },
+    close() {},
+  };
+  r.s.queue.push({ key: "second" });
+  return { r, c, db, room };
+}
+test("temporary outage retries once and retains active track and queue", (t) => {
+  const { r, c } = recoveryFixture(t);
+  c.change({ status: "disconnected", reason: 1 });
+  t.mock.timers.tick(5000);
+  assert.equal(c.attempts, 1);
+  c.change({ status: "ready" });
+  t.mock.timers.tick(60000);
+  assert.equal(r.conn, c);
+  assert.equal(r.current.key, "first");
+  assert.equal(r.s.queue[0].key, "second");
+});
+test("4014 waits for Discord, never rejoins, stores the playback position", (t) => {
+  const { r, c, room, db } = recoveryFixture(t);
+  c.change({ status: "disconnected", reason: 0, closeCode: 4014 });
+  t.mock.timers.tick(60000);
+  assert.equal(c.attempts, 0);
+  assert.equal(r.conn, null);
+  const restored = new Session(room, db);
+  assert.equal(restored.s.queue[0].offset, 12);
+  assert.equal(restored.s.queue[1].key, "second");
+});
+test("bot removal cancels recovery, including incoming audience changes", (t) => {
+  const { r, c } = recoveryFixture(t);
+  c.change({ status: "connecting" });
+  r.voiceUpdate({ channelId: "voice" }, { id: "bot", channelId: null });
+  r.audience();
+  t.mock.timers.tick(60000);
+  assert.equal(c.attempts, 0);
+  assert.equal(r.conn, null);
+  assert.equal(r.s.queue.length, 2);
+});
+test("limits retries and never retries after stop", (t) => {
+  const { r, c } = recoveryFixture(t);
+  c.change({ status: "disconnected", reason: 2 });
+  t.mock.timers.tick(5000);
+  t.mock.timers.tick(5000);
+  t.mock.timers.tick(10000);
+  t.mock.timers.tick(15000);
+  assert.equal(c.attempts, 3);
+  assert.equal(r.conn, null);
+  assert.equal(r.s.queue.length, 2);
+});
+test("manual pause survives transport recovery", (t) => {
+  const { r, c } = recoveryFixture(t);
+  r.manual = true;
+  r.p.unpause = () => assert.fail("unexpected resume");
+  c.change({ status: "connecting" });
+  c.change({ status: "ready" });
+  assert.equal(r.manual, true);
+});
+test("stop during outage cancels pending reconnect", (t) => {
+  const { r, c } = recoveryFixture(t);
+  c.change({ status: "disconnected", reason: 2 });
+  r.leave(false);
+  t.mock.timers.tick(60000);
+  assert.equal(c.attempts, 0);
+  assert.equal(r.s.queue.length, 0);
+});

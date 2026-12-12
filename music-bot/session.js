@@ -54,7 +54,7 @@ class Session {
     this.p = v.createAudioPlayer();
     this.p.on("playing", () => {
       clearTimeout(this.loading);
-      if (this.emptySince) {
+      if (this.emptySince || this.recovering || this.manual) {
         this.p.pause();
         return;
       }
@@ -138,7 +138,10 @@ class Session {
     this.save((t.r.playbackDuration ? "จบเพลง " : "เปิดไม่ได้ ") + t.title);
     this.next();
   }
-  leave(keep = true) {
+  leave(keep = true, reason = "") {
+    this.cancelMonitor?.();
+    this.cancelMonitor = null;
+    this.recovering = false;
     this.waiting = false;
     clearTimeout(this.loading);
     clearTimeout(this.emptyTimer);
@@ -155,7 +158,20 @@ class Session {
     const c = this.conn;
     this.conn = null;
     if (c && c.state.status !== "destroyed") c.destroy();
-    this.save(keep ? "ออกจากห้องและเก็บคิวไว้" : "หยุดและล้างคิว");
+    this.save(keep ? (reason || "ออกจากห้อง") + " • เก็บคิวไว้" : "หยุดและล้างคิว");
+  }
+  voiceUpdate(old, now) {
+    if (this.conn && now.id === this.room.guild.client.user.id) {
+      if (!now.channelId && old.channelId) {
+        this.leave(true, "Discord แจ้งว่าบอตออกจากห้อง • ไม่กลับเข้าเอง");
+        return;
+      }
+      if (now.channelId && now.channelId !== this.s.voice) {
+        this.s.voice = now.channelId;
+        this.save("Discord ย้ายห้องเสียง");
+      }
+    }
+    this.audience();
   }
   audience() {
     if (!this.conn) {
@@ -167,7 +183,7 @@ class Session {
         this.emptySince = Date.now();
         this.p.pause();
         this.emptyTimer = setTimeout(() => {
-          if (!this.count) this.leave();
+          if (!this.count) this.leave(true, "ไม่มีผู้ฟังครบ 15 นาที");
         }, 900000);
         this.save("พักอัตโนมัติ • ไม่มีผู้ฟัง");
       }
@@ -176,7 +192,7 @@ class Session {
     if (this.emptySince) {
       this.emptySince = null;
       clearTimeout(this.emptyTimer);
-      if (!this.manual) this.p.unpause();
+      if (!this.manual && !this.recovering) this.p.unpause();
       this.save("ผู้ฟังกลับมาแล้ว");
     }
     this.next();
@@ -199,14 +215,7 @@ class Session {
           guildId: this.id,
           adapterCreator: this.room.guild.voiceAdapterCreator,
         });
-        c.on("error", log);
-        c.on("disconnected", () => {
-          if (this.conn === c) this.leave();
-        });
-        await v.entersState(c, v.VoiceConnectionStatus.Ready, 20000);
-        if (c !== this.conn) return;
-        c.subscribe(this.p);
-        this.audience();
+        this.cancelMonitor = require("./recovery").monitor(this, c);
       } catch (e) {
         log(e);
         if (!c || c === this.conn) {
@@ -223,8 +232,12 @@ class Session {
     this.manual = false;
     t.r.volume.setVolume(this.s.volume / 100);
     this.p.play(t.r);
-    this.loading = setTimeout(() => this.p.stop(true), 45000);
+    this.armLoading();
     this.save("เริ่มเล่น " + t.title);
+  }
+  armLoading() {
+    clearTimeout(this.loading);
+    this.loading = setTimeout(() => this.p.stop(true), 45000);
   }
   discord(member, cmd, arg, key) {
     if (cmd === "help")
@@ -313,7 +326,7 @@ class Session {
       event = "พักเพลง";
     } else if (cmd === "resume") {
       this.manual = false;
-      if (this.count) this.p.unpause();
+      if (this.count && !this.recovering) this.p.unpause();
       event = "เล่นต่อ";
     } else if (
       cmd === "voice" &&
