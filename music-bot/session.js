@@ -1,0 +1,365 @@
+const v = require("@discordjs/voice");
+const { randomUUID } = require("node:crypto");
+const { parse, audio } = require("./audio");
+const {
+  title,
+  panel,
+  list,
+  descriptions,
+  checkControl,
+} = require("./controls");
+const log = (e) => console.error(e.code || e.name);
+function fair(q, last) {
+  const groups = new Map();
+  for (const t of q) {
+    if (!groups.has(t.owner)) groups.set(t.owner, []);
+    groups.get(t.owner).push(t);
+  }
+  const keys = [...groups.keys()].filter((k) => k !== last);
+  if (groups.has(last)) keys.push(last);
+  const result = [];
+  while (result.length < q.length)
+    for (const k of keys) {
+      const t = groups.get(k).shift();
+      if (t) result.push(t);
+    }
+  return result;
+}
+function plain(t) {
+  if (t) {
+    const { key, title, url, owner, by, offset = 0, seq } = t;
+    return { key, title, url, owner, by, offset, seq };
+  }
+}
+class Session {
+  constructor(room, db, changed = () => {}) {
+    this.room = room;
+    this.db = db;
+    this.changed = changed;
+    this.id = room.guild.id;
+    const row = db.prepare("SELECT state FROM rooms WHERE id=?").get(this.id);
+    this.s = row
+      ? JSON.parse(row.state)
+      : {
+          code: randomUUID(),
+          queue: [],
+          history: [],
+          events: [],
+          mode: "fair",
+          seq: 0,
+          volume: 80,
+          guest: true,
+          limit: 5,
+        };
+    this.p = v.createAudioPlayer();
+    this.p.on("playing", () => {
+      clearTimeout(this.loading);
+      if (this.emptySince) {
+        this.p.pause();
+        return;
+      }
+      this.save();
+      this.post();
+    });
+    this.p.on("error", log);
+    this.p.on("idle", () => this.finish());
+    this.save();
+  }
+  get channels() {
+    return [...this.room.guild.channels.cache.values()].filter(
+      (c) => c.type === 2,
+    );
+  }
+  get channel() {
+    return this.channels.find((c) => c.id === this.s.voice);
+  }
+  get count() {
+    return this.channel?.members.filter((m) => !m.user.bot).size || 0;
+  }
+  position() {
+    return (
+      (this.current?.offset || 0) +
+      Math.floor((this.current?.r.playbackDuration || 0) / 1000)
+    );
+  }
+  save(action, by = "ระบบ") {
+    if (action)
+      this.s.events = [
+        { action, by, time: Date.now() },
+        ...this.s.events,
+      ].slice(0, 250);
+    const state = {
+      ...this.s,
+      queue: this.current
+        ? [
+            { ...plain(this.current), offset: this.position() },
+            ...this.s.queue.map(plain),
+          ]
+        : this.s.queue.map(plain),
+    };
+    this.db
+      .prepare("INSERT OR REPLACE INTO rooms VALUES(?,?)")
+      .run(this.id, JSON.stringify(state));
+    this.changed();
+  }
+  order() {
+    const q = this.s.queue;
+    if (this.s.mode === "fifo") q.sort((a, b) => a.seq - b.seq);
+    if (this.s.mode === "fair")
+      this.s.queue = fair(q, this.current?.owner || this.s.last);
+  }
+  async post() {
+    const t = this.current;
+    if (!t || t.sent) return;
+    t.sent = true;
+    await t.metadata;
+    if (t !== this.current) return;
+    const msg = await this.room
+      .send(panel(t, this.p.state.status === "paused"))
+      .catch(log);
+    if (t === this.current) t.message = msg;
+    else msg?.edit({ components: [] }).catch(log);
+  }
+  retire(t) {
+    t.message
+      ?.edit({ components: [], embeds: [], content: "จบการเล่น • " + t.title })
+      .catch(log);
+    t.close();
+  }
+  finish() {
+    const t = this.current;
+    if (!t) return;
+    this.current = null;
+    clearTimeout(this.loading);
+    this.retire(t);
+    this.s.last = t.owner;
+    this.s.history = [plain(t), ...this.s.history].slice(0, 80);
+    this.order();
+    this.save((t.r.playbackDuration ? "จบเพลง " : "เปิดไม่ได้ ") + t.title);
+    this.next();
+  }
+  leave(keep = true) {
+    this.waiting = false;
+    clearTimeout(this.loading);
+    clearTimeout(this.emptyTimer);
+    this.emptySince = null;
+    this.manual = false;
+    if (this.current) {
+      const t = this.current;
+      if (keep) this.s.queue.unshift({ ...plain(t), offset: this.position() });
+      this.current = null;
+      this.retire(t);
+    }
+    if (!keep) this.s.queue = [];
+    this.p.stop(true);
+    const c = this.conn;
+    this.conn = null;
+    if (c && c.state.status !== "destroyed") c.destroy();
+    this.save(keep ? "ออกจากห้องและเก็บคิวไว้" : "หยุดและล้างคิว");
+  }
+  audience() {
+    if (!this.conn) {
+      if (this.waiting && this.count) this.next();
+      return;
+    }
+    if (!this.count) {
+      if (!this.emptySince) {
+        this.emptySince = Date.now();
+        this.p.pause();
+        this.emptyTimer = setTimeout(() => {
+          if (!this.count) this.leave();
+        }, 900000);
+        this.save("พักอัตโนมัติ • ไม่มีผู้ฟัง");
+      }
+      return;
+    }
+    if (this.emptySince) {
+      this.emptySince = null;
+      clearTimeout(this.emptyTimer);
+      if (!this.manual) this.p.unpause();
+      this.save("ผู้ฟังกลับมาแล้ว");
+    }
+    this.next();
+  }
+  async next() {
+    if (
+      this.s.disabled ||
+      this.current ||
+      !this.s.queue.length ||
+      this.emptySince
+    )
+      return;
+    this.waiting = !this.count;
+    if (this.waiting) return;
+    if (!this.conn) {
+      let c;
+      try {
+        c = this.conn = v.joinVoiceChannel({
+          channelId: this.s.voice,
+          guildId: this.id,
+          adapterCreator: this.room.guild.voiceAdapterCreator,
+        });
+        c.on("error", log);
+        c.on("disconnected", () => {
+          if (this.conn === c) this.leave();
+        });
+        await v.entersState(c, v.VoiceConnectionStatus.Ready, 20000);
+        if (c !== this.conn) return;
+        c.subscribe(this.p);
+        this.audience();
+      } catch (e) {
+        log(e);
+        if (!c || c === this.conn) {
+          this.leave();
+          this.save("เชื่อมต่อห้องเสียงไม่ได้");
+        }
+      }
+      return;
+    }
+    if (this.conn.state.status !== "ready" || !this.conn.state.subscription)
+      return;
+    const t = this.s.queue.shift();
+    this.current = Object.assign(t, audio(t.url, t.offset || 0));
+    this.manual = false;
+    t.r.volume.setVolume(this.s.volume / 100);
+    this.p.play(t.r);
+    this.loading = setTimeout(() => this.p.stop(true), 45000);
+    this.save("เริ่มเล่น " + t.title);
+  }
+  discord(member, cmd, arg, key) {
+    if (cmd === "help")
+      return Object.entries(descriptions)
+        .map(([k, v]) => "/" + k + " — " + v)
+        .join("\n");
+    if (cmd === "queue") return list(this.s.queue, this.current);
+    if (cmd === "now") return this.current?.title || "ไม่มีเพลงที่เล่น";
+    const vc = member?.voice.channel;
+    const err = checkControl(
+      vc,
+      this.conn?.joinConfig.channelId,
+      key,
+      this.current?.key,
+    );
+    if (err) return err;
+    if (!this.conn && ["play", "tone", "resume"].includes(cmd))
+      this.s.voice = vc.id;
+    return this.act(
+      { id: member.id, by: member.displayName, discord: true },
+      cmd,
+      arg,
+    );
+  }
+  act(user, cmd, arg) {
+    const s = this.s,
+      q = s.queue,
+      t = this.current;
+    const { by, id, admin, discord } = user;
+    const guest = !admin && !discord;
+    if (cmd === "disable" && admin) {
+      s.disabled = !s.disabled;
+      if (s.disabled) this.leave();
+      this.save("สถานะระงับ " + s.disabled, by);
+      return "บันทึกแล้ว";
+    }
+    if (s.disabled) return "เซิร์ฟเวอร์ถูกระงับ";
+    if (guest && (!s.guest || !["play", "remove"].includes(cmd)))
+      return "ไม่มีสิทธิ์";
+    let event;
+    if (cmd === "play" || cmd === "tone") {
+      const url = cmd === "tone" ? "!tone" : parse(String(arg));
+      if (!url || (cmd === "play" && url === "!tone"))
+        return "ลิงก์ YouTube ไม่ถูกต้อง";
+      if (
+        q.length >= 30 ||
+        (guest && q.filter((x) => x.owner === id).length >= s.limit)
+      )
+        return "คิวเต็มแล้ว";
+      const item = {
+        key: randomUUID(),
+        url,
+        title: url === "!tone" ? "เสียงทดสอบ" : url.slice(-11),
+        owner: id,
+        by,
+        seq: ++s.seq,
+      };
+      q.push(item);
+      this.order();
+      item.metadata = title(item).then(() => this.save());
+      event = "เพิ่มเพลง " + item.title;
+    } else if (cmd === "remove") {
+      const index = discord
+        ? Number(arg) - 1
+        : q.findIndex((x) => x.key === arg);
+      if (
+        !Number.isInteger(index) ||
+        !q[index] ||
+        (guest && q[index].owner !== id)
+      )
+        return "ลบรายการนี้ไม่ได้";
+      event = "ลบ " + q.splice(index, 1)[0].title;
+      this.order();
+    } else if (cmd === "clear") {
+      q.length = 0;
+      event = "ล้างคิว";
+    } else if (cmd === "stop") {
+      this.leave(false);
+      event = "หยุดเล่น";
+    } else if (cmd === "skip" && t) {
+      event = "ข้าม " + t.title;
+      this.p.stop(true);
+    } else if (cmd === "pause" && t) {
+      this.manual = true;
+      this.p.pause();
+      event = "พักเพลง";
+    } else if (cmd === "resume") {
+      this.manual = false;
+      if (this.count) this.p.unpause();
+      event = "เล่นต่อ";
+    } else if (
+      cmd === "voice" &&
+      admin &&
+      !this.conn &&
+      this.channels.some((c) => c.id === arg)
+    ) {
+      s.voice = arg;
+      event = "เลือก " + this.channel.name;
+    } else if (
+      cmd === "mode" &&
+      admin &&
+      ["manual", "fair", "fifo"].includes(arg)
+    ) {
+      s.mode = arg;
+      this.order();
+      event = "โหมด " + arg;
+    } else if (cmd === "move" && admin) {
+      const from = q.findIndex((x) => x.key === arg?.key),
+        to = q.findIndex((x) => x.key === arg?.target);
+      if (from < 0 || to < 0) return "ไม่พบรายการ";
+      s.mode = "manual";
+      q.splice(to, 0, q.splice(from, 1)[0]);
+      event = "จัดลำดับคิวเอง";
+    } else if (
+      cmd === "volume" &&
+      admin &&
+      Number.isInteger(arg) &&
+      arg >= 0 &&
+      arg <= 100
+    ) {
+      s.volume = arg;
+      t?.r.volume.setVolume(arg / 100);
+      event = "เสียง " + arg + "%";
+    } else if (cmd === "rotate" && admin) {
+      s.code = randomUUID();
+      event = "เปลี่ยนลิงก์";
+    } else if (cmd === "guest" && admin) {
+      s.guest = !s.guest;
+      event = "สิทธิ์แขก " + s.guest;
+    } else return "ยังใช้คำสั่งนี้ไม่ได้";
+    if (t && ["pause", "resume"].includes(cmd))
+      t.message?.edit(panel(t, this.manual)).catch(log);
+    this.save(event, by);
+    if (["play", "tone", "resume", "voice"].includes(cmd)) this.next();
+    return event;
+  }
+}
+module.exports = { fair, Session, plain };

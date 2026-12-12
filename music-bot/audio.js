@@ -25,7 +25,7 @@ function parse(s) {
   if (/^[a-zA-Z0-9_-]{11}$/.test(id || ""))
     return "https://www.youtube.com/watch?v=" + id;
 }
-function audio(url) {
+function audio(url, offset = 0) {
   const { DISCORD_TOKEN, ...safeEnv } = process.env;
   const tone = url === "!tone";
   const child = (cmd, args, opts = {}) =>
@@ -36,6 +36,7 @@ function audio(url) {
     ...(tone
       ? ["-f", "lavfi", "-i", "sine=frequency=440:duration=2"]
       : ["-i", "pipe:0"]),
+    ...(offset > 0 ? ["-ss", String(offset)] : []),
     "-ac",
     "2",
     "-ar",
@@ -74,7 +75,10 @@ function audio(url) {
       yt?.kill();
     });
   }
-  const r = v.createAudioResource(ff.stdout, { inputType: v.StreamType.Raw });
+  const r = v.createAudioResource(ff.stdout, {
+    inlineVolume: true,
+    inputType: v.StreamType.Raw,
+  });
   const close = () => {
     ff.kill();
     yt?.kill();
