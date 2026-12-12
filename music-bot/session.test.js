@@ -205,3 +205,19 @@ test("voice controls respect active room and support queue positions and volume"
   r.discord(m, "clear");
   assert.equal(r.s.queue.length, 1);
 });
+
+test("fifo is the default and new songs always go to the end", () => {
+  const { r } = fixture();
+  assert.equal(r.s.mode, "fifo");
+  assert.equal(r.s.loop, "off");
+  r.s.queue.push(
+    { key: "loop", owner: "a", title: "loop", seq: 9 },
+    { key: "b", owner: "b", title: "b", seq: 2 },
+  );
+  r.act({ id: "a", admin: true, by: "A" }, "tone");
+  assert.deepEqual(
+    r.s.queue.map((x) => x.key).slice(0, 2),
+    ["loop", "b"],
+  );
+  assert.equal(r.s.queue[2].url, "!tone");
+});

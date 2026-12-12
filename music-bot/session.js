@@ -46,7 +46,8 @@ class Session {
           queue: [],
           history: [],
           events: [],
-          mode: "fair",
+          mode: "fifo",
+          loop: "off",
           seq: 0,
           volume: 80,
           guest: true,
@@ -107,7 +108,6 @@ class Session {
   }
   order() {
     const q = this.s.queue;
-    if (this.s.mode === "fifo") q.sort((a, b) => a.seq - b.seq);
     if (this.s.mode === "fair")
       this.s.queue = fair(q, this.current?.owner || this.s.last);
   }
@@ -423,6 +423,7 @@ class Session {
       event = "เลือก " + this.channel.name;
     } else if (cmd === "mode" && ["manual", "fair", "fifo"].includes(arg)) {
       s.mode = arg;
+      if (arg === "fifo") q.sort((a, b) => a.seq - b.seq);
       this.order();
       event = "โหมด " + arg;
     } else if (cmd === "move") {
