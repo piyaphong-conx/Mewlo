@@ -139,7 +139,7 @@ function list(q, current, page, history = false) {
 }
 function panel(t, paused) {
   const embed = new EmbedBuilder()
-    .setColor(0x5865f2)
+    .setColor(0xec5495)
     .setAuthor({ name: paused ? "MAX Music • พักเพลง" : "MAX Music • กำลังเล่น" })
     .setTitle(t.title)
     .setFooter({ text: "ขอโดย " + t.by });

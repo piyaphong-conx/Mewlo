@@ -4,6 +4,7 @@ const a = {};
 function add(url, file) {
   const mime = {
     ".html": "text/html; charset=utf-8",
+    ".webp": "image/webp",
     ".png": "image/png",
     ".css": "text/css",
     ".woff2": "font/woff2",
@@ -21,6 +22,7 @@ for (const name of [
   "app.webmanifest",
   "192.png",
   "512.png",
+  "sakura.webp",
 ])
   add(name === "index.html" ? "/" : "/" + name, "../public/" + name);
 add("/icons.js", "../node_modules/lucide/dist/umd/lucide.min.js");

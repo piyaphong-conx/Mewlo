@@ -28,7 +28,7 @@ const page = (n = 0) => {
   return {
     embeds: [
       new EmbedBuilder()
-        .setColor(0x975aff)
+        .setColor(0xec5495)
         .setTitle("MAX Music • " + name)
         .setDescription(
           intro +
@@ -66,7 +66,7 @@ function permanent(r) {
   return {
     embeds: [
       new EmbedBuilder()
-        .setColor(0x975aff)
+        .setColor(0xec5495)
         .setTitle("MAX MUSIC • " + r.room.guild.name)
         .setDescription(
           "เข้าห้องเสียงใน Discord เพื่อฟังเพลง\nวางลิงก์ YouTube ที่นี่ หรือกดเปิดเว็บเพื่อตั้งชื่อแล้วขอเพลง",

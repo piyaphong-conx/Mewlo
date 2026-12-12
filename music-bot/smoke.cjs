@@ -42,6 +42,10 @@ r.s.voice = "1";
     await p.waitForSelector(".deck");
     await p.screenshot({ path: "data/desktop.png" });
     await m.goto("http://127.0.0.1:3881/?room=" + r.s.code);
+    await m.waitForFunction(
+      () => document.querySelector(".welcome img")?.naturalWidth > 0,
+    );
+    await m.screenshot({ path: "data/welcome.png" });
     await m.fill("input", "Alice");
     await m.press("input", "Enter");
     await m.waitForSelector(".deck");

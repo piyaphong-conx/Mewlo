@@ -30,7 +30,7 @@ const btn = (action, i, text = "", cls = "ghost", hint = "") =>
 const img = (t) =>
   t && t.url !== "!tone"
     ? "https://i.ytimg.com/vi/" + t.url.slice(-11) + "/hqdefault.jpg"
-    : "/cat.png";
+    : "/cat.png?v=pink";
 const opt = (id, label, value) =>
   '<option value="' +
   esc(id) +
@@ -192,9 +192,7 @@ function player() {
     '</div><div class="list">' +
     (d.queue.length
       ? d.queue.map((t, i) => row(t, i)).join("")
-      : '<div class="empty"><div class="disc">' +
-        icon("list-music") +
-        '</div><h3>ยังไม่มีเพลงในคิว</h3><p class="muted">เพิ่มเพลงจากลิงก์ YouTube หรือส่งใน Discord</p>' +
+      : '<div class="empty"><img class="banner" src="/sakura.webp" alt="MAX Music"><h3>ยังไม่มีเพลงในคิว</h3><p class="muted">เพิ่มเพลงจากลิงก์ YouTube หรือส่งใน Discord</p>' +
         (d.admin ? btn("share", "qr-code", "ชวนเพื่อนขอเพลง") : "") +
         "</div>") +
     "</div></section></div>"
@@ -284,7 +282,7 @@ function draw() {
     ["admin", "shield", "จัดการ"],
   ];
   root.innerHTML =
-    '<header><div class="brand"><img src="/192.png" alt=""><span>MAX <em>MUSIC</em></span></div>' +
+    '<header><div class="brand"><img src="/192.png?v=pink" alt=""><span>MAX <em>MUSIC</em></span></div>' +
     (d.admin
       ? "<nav>" +
         nav
@@ -355,7 +353,7 @@ async function sync() {
       page = "player";
       if (!document.querySelector(".welcome"))
         root.innerHTML =
-          '<div class="welcome"><img src="/512.png" alt="Cyber Cat"><h2>เข้าห้อง ' +
+          '<div class="welcome"><img src="/sakura.webp" alt="MAX Music • Cyber Cat"><h2>เข้าห้อง ' +
           esc(r.name) +
           '</h2><p>ตั้งชื่อเล่นเพื่อขอเพลง</p><form><input required maxlength="24" name="input" placeholder="ชื่อเล่นของคุณ"><button class="primary">เข้าห้อง</button></form></div>';
       return;
