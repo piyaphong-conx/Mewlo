@@ -26,7 +26,7 @@ function parse(s) {
     return "https://www.youtube.com/watch?v=" + id;
 }
 function audio(url, offset = 0) {
-  const { DISCORD_TOKEN, ...safeEnv } = process.env;
+  const { DISCORD_TOKEN, RELAY_SECRET, ...safeEnv } = process.env;
   const tone = url === "!tone";
   const child = (cmd, args, opts = {}) =>
     spawn(cmd, args, { windowsHide: true, env: safeEnv, ...opts });
@@ -112,3 +112,4 @@ async function probe(url) {
   }
 }
 module.exports = { parse, audio, probe };
+

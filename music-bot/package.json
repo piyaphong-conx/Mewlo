@@ -19,10 +19,12 @@
     "express": "^5.3.0",
     "lucide": "^1.91.0",
     "opusscript": "^0.0.8",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.2"
   },
   "private": true,
   "devDependencies": {
+    "cf": "^1.1.0",
     "playwright-core": "^1.66.0",
     "prettier": "^3.10.2"
   }

@@ -45,3 +45,12 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 - ค่าเริ่มต้นเปิดเฉพาะ loopback ทั้งสองพอร์ต ถ้าต้องการให้มือถืออื่นใช้จริงต้องมี HTTPS reverse proxy สำหรับพอร์ต 3781 เท่านั้น กำหนด GUEST_ORIGIN เป็น HTTPS origin ไม่มี / ท้าย ส่ง Host เดิมและเปิด SSE ให้ทำงานได้โดยไม่ buffer ตรวจสิทธิ์และจำกัดคำขอก่อนเปิดสาธารณะ
 - เพิ่มเว็บไว้ในหน้าจอหลักผ่านเมนูเบราว์เซอร์ที่รองรับ PWA การเล่นและจัดคิวต้องออนไลน์ เสียงออกทาง Discord
 - npm run smoke ใช้ Chrome กับฐานข้อมูลจำลองในหน่วยความจำ ไม่ส่งข้อความหรือเสียงเข้า Discord
+
+## Production • MAX Music
+
+- Docker Compose ใช้โปรเจกต์ max-music แยก network และ data จากบริการอื่น รันเพียงหนึ่งโปรเซสต่อ Discord token หยุดโปรเซสเดิมก่อนย้ายฐานข้อมูล ห้ามรัน npm start ซ้ำในเครื่องระหว่างที่ VPS ทำงาน
+- สร้าง data ให้ UID 1000 เขียนได้และจำกัดสิทธิ์ .env เป็น 600 กำหนด DISCORD_TOKEN, TEXT_CHANNEL_ID, GUEST_ORIGIN (HTTPS origin ของ Worker ไม่มี / ท้าย) และ RELAY_SECRET แบบสุ่ม 32 ไบต์ตรงกับ Secret ของ Worker เก็บเฉพาะฝั่งเซิร์ฟเวอร์ ห้ามส่ง Discord token ไป Worker
+- จากโฟลเดอร์ edge ใช้ npm ci และ node pack.js หลังติดตั้ง dependencies ในโฟลเดอร์หลักแล้ว สร้างไฟล์ JSON ส่วนตัวนอก Git ที่มีเฉพาะ RELAY_SECRET แล้วใช้ npx cf deploy --dry-run และ npx cf deploy --secrets-file ../data/relay.json หลังตรวจบัญชี เปลี่ยนไฟล์ใน public แล้วให้ pack และ deploy ใหม่
+- บน VPS ใน /opt/max-music ใช้ docker compose up -d --build และ docker compose ps ตรวจสถานะ เก็บไฟล์ data/music.sqlite ไว้เวลาปรับรุ่น ใช้ docker compose logs --tail 20 music ตรวจการเริ่มระบบ
+- หน้าแขกเปิดตามลิงก์ห้องจากเมนูแชร์ Worker ส่งเฉพาะ API แขกกลับเข้า container ผ่าน WebSocket ที่ container เปิดออกไปเอง ไม่มีพอร์ต guest ที่เปิดจาก VPS
+- หน้าแอดมินไม่มี login เปิดผ่าน localhost ของ VPS เท่านั้น ผู้ใช้ในเครื่อง VPS เข้าถึงได้ ห้ามนำพอร์ต 3780 ไปผูกกับโดเมนสาธารณะ

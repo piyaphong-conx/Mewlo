@@ -8,3 +8,8 @@ vendor/
 
 data/
 *.sqlite*
+
+edge/.cloudflare/
+edge/.wrangler/
+edge/assets.generated.js
+edge/dist/

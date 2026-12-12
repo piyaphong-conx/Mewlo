@@ -101,10 +101,17 @@ else {
     3781,
     process.env.GUEST_ORIGIN || "http://127.0.0.1:3781",
   );
+  const notifyEdge = process.env.RELAY_SECRET
+    ? require("./relay").bridge(
+        process.env.GUEST_ORIGIN,
+        process.env.RELAY_SECRET,
+      )
+    : () => {};
   web = {
     notify: () => {
       a.notify();
       g.notify();
+      notifyEdge();
     },
   };
   client.on("voiceStateUpdate", (old, now) =>

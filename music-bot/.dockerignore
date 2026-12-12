@@ -1,0 +1,6 @@
+*
+!*.js
+!public/
+!package*.json
+!requirements.txt
+!Dockerfile

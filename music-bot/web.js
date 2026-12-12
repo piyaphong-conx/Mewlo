@@ -60,7 +60,9 @@ function webServer(rooms, admin, port, origin) {
       ? { admin: true, id: "web-admin", by: "MAX" }
       : guests.get(cookie);
     if (cmd) {
-      const ip = req.ip,
+      const ip =
+          (!admin && process.env.RELAY_SECRET && req.headers["x-guest-ip"]) ||
+          req.ip,
         n = (limits.get(ip) || 0) + 1;
       limits.set(ip, n);
       if (n > 80) return res.status(429).json({ error: "รอสักครู่แล้วลองอีกครั้ง" });
@@ -145,7 +147,10 @@ function webServer(rooms, admin, port, origin) {
           ),
         );
     });
-  const server = app.listen(port, "127.0.0.1");
+  const server = app.listen(
+    port,
+    admin && process.env.CONTAINER_ADMIN === "1" ? "0.0.0.0" : "127.0.0.1",
+  );
   const tick = setInterval(() => {
     limits.clear();
     for (const [k, u] of guests) if (u.expires < Date.now()) guests.delete(k);
