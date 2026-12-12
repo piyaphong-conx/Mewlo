@@ -25,23 +25,18 @@ client.on("interactionCreate", (i) => {
     !(i.isButton() && i.customId.startsWith("max:"))
   )
     return;
-  const [, key, button] = i.isButton() ? i.customId.split(":") : [];
-  const session = rooms.get(i.guildId);
-  const handle = session?.discord.bind(session);
-  const content = !session
-    ? "กำลังเริ่มระบบ"
-    : i.channelId !== session.room.id
-      ? "ใช้คำสั่งใน <#" + session.room.id + ">"
-      : handle(
-          i.member,
-          button || i.commandName,
-          i.options?.get("url")?.value ?? i.options?.get("position")?.value,
-          key,
-        );
-  i.reply({ content, flags: MessageFlags.Ephemeral }).catch(log);
+  require("./sharing")
+    .route(i, rooms.get(i.guildId))
+    .catch((e) => {
+      log(e);
+      const content = "ดำเนินการไม่ได้ โปรดตรวจสิทธิ์บอตแล้วลองใหม่";
+      if (i.deferred || i.replied) i.editReply({ content }).catch(log);
+      else i.reply({ content, flags: MessageFlags.Ephemeral }).catch(log);
+    });
 });
 client.once("clientReady", async () => {
   try {
+    const registrations = [];
     for (const channelId of TEXT_CHANNEL_ID.split(",")) {
       const room = await client.channels.fetch(channelId.trim());
       if (!room?.guild || !room.isTextBased()) throw Error("Invalid channel");
@@ -56,21 +51,26 @@ client.once("clientReady", async () => {
       ready = true;
       web.notify();
       console.log("Ready");
-      const manager = room.guild.commands;
-      const existing = await manager.fetch();
-      for (const command of commands) {
-        const old = existing.find(
-          (c) => c.name === command.name && c.type === 1,
-        );
-        if (!old || !old.equals(command)) await manager.create(command);
-      }
-      const registered = await manager.fetch();
-      console.log(
-        "Registered",
-        commands.filter((x) => registered.some((c) => c.name === x.name))
-          .length,
+      registrations.push(
+        (async () => {
+          const manager = room.guild.commands;
+          const existing = await manager.fetch();
+          for (const command of commands) {
+            const old = existing.find(
+              (c) => c.name === command.name && c.type === 1,
+            );
+            if (!old || !old.equals(command)) await manager.create(command);
+          }
+          const registered = await manager.fetch();
+          console.log(
+            "Registered",
+            commands.filter((x) => registered.some((c) => c.name === x.name))
+              .length,
+          );
+        })().catch(log),
       );
     }
+    await Promise.all(registrations);
   } catch (e) {
     log(e);
     if (!ready) {

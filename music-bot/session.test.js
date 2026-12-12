@@ -140,3 +140,36 @@ test("stop during outage cancels pending reconnect", (t) => {
   assert.equal(c.attempts, 0);
   assert.equal(r.s.queue.length, 0);
 });
+test("join holds recovered songs until requested, leave keeps queue", () => {
+  const { r } = fixture();
+  const member = {
+    id: "user",
+    voice: {
+      channel: {
+        type: 2,
+        id: "vc",
+        guild: { members: {} },
+        joinable: true,
+        permissionsFor: () => ({ has: () => true }),
+      },
+    },
+  };
+  let joined = false;
+  r.s.queue.push({ key: "saved" });
+  r.next = (only) => {
+    joined = only;
+  };
+  r.discord(member, "join");
+  assert.equal(joined, true);
+  assert.equal(r.hold, true);
+  r.conn = {
+    joinConfig: { channelId: "vc" },
+    state: { status: "ready" },
+    destroy() {},
+  };
+  r.discord(member, "leave");
+  assert.equal(r.s.queue[0].key, "saved");
+  assert.equal(r.conn, null);
+  r.discord(member, "resume");
+  assert.equal(r.hold, false);
+});

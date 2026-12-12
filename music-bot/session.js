@@ -197,15 +197,15 @@ class Session {
     }
     this.next();
   }
-  async next() {
+  async next(joinOnly = false) {
     if (
       this.s.disabled ||
       this.current ||
-      !this.s.queue.length ||
+      (!joinOnly && (this.hold || !this.s.queue.length)) ||
       this.emptySince
     )
       return;
-    this.waiting = !this.count;
+    this.waiting = !joinOnly && !this.count;
     if (this.waiting) return;
     if (!this.conn) {
       let c;
@@ -254,6 +254,26 @@ class Session {
       this.current?.key,
     );
     if (err) return err;
+    if (this.s.disabled) return "เซิร์ฟเวอร์ถูกระงับ";
+    if (cmd === "leave") {
+      if (!this.conn) return "บอตไม่ได้อยู่ในห้องเสียง";
+      this.leave(true, "ออกตามคำสั่ง /leave");
+      return "ออกจากห้องแล้ว ใช้ /resume เพื่อเล่นคิวเดิม";
+    }
+    if (cmd === "join") {
+      if (this.conn) return "บอตอยู่ในห้องนี้หรือกำลังเชื่อมต่อ";
+      if (
+        vc.type !== 2 ||
+        !vc.joinable ||
+        !vc.permissionsFor(vc.guild.members.me).has("Speak")
+      )
+        return "ตรวจสิทธิ์ดูช่อง เชื่อมต่อ และพูดในห้องเสียงปกติ";
+      this.s.voice = vc.id;
+      this.hold = true;
+      this.save("เรียกเข้าห้องเสียง", member.displayName);
+      this.next(true);
+      return "กำลังเข้าห้อง <#" + vc.id + "> ใช้ /resume เพื่อเล่นคิวเดิม";
+    }
     if (!this.conn && ["play", "tone", "resume"].includes(cmd))
       this.s.voice = vc.id;
     return this.act(
@@ -371,6 +391,7 @@ class Session {
     if (t && ["pause", "resume"].includes(cmd))
       t.message?.edit(panel(t, this.manual)).catch(log);
     this.save(event, by);
+    if (["play", "tone", "resume"].includes(cmd)) this.hold = false;
     if (["play", "tone", "resume", "voice"].includes(cmd)) this.next();
     return event;
   }

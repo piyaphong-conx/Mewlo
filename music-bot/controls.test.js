@@ -14,7 +14,7 @@ test("single track, including Mix links", () => {
     assert.equal(parse(s), undefined);
 });
 test("unique command names", () =>
-  assert.equal(new Set(commands.map((c) => c.name)).size, 11));
+  assert.equal(new Set(commands.map((c) => c.name)).size, 19));
 test("same room and current buttons only", () => {
   assert.ok(checkControl(null));
   assert.ok(checkControl({ id: "a" }, "b"));

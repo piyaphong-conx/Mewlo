@@ -6,7 +6,17 @@ const {
   EmbedBuilder,
   escapeMarkdown,
 } = require("discord.js");
+const extra = {
+  link: "รับลิงก์ส่วนตัว",
+  share: "แชร์เว็บและ QR ให้ทั้งห้อง",
+  qr: "ดู QR ประจำเซิร์ฟเวอร์",
+  dashboard: "เปิดเว็บขอเพลง",
+  resetlink: "เปลี่ยนลิงก์แขก",
+  panel: "สร้างหรืออัปเดตแผงขอเพลง",
+};
 const descriptions = {
+  join: "เรียกบอตเข้าห้องเสียง",
+  leave: "ออกโดยเก็บคิวไว้",
   play: "เพิ่มลิงก์ YouTube หนึ่งเพลง",
   pause: "พักเพลง",
   resume: "เล่นต่อ",
@@ -19,23 +29,29 @@ const descriptions = {
   help: "ดูคำสั่งทั้งหมด",
   tone: "เล่นเสียงทดสอบสองวินาที",
 };
-const commands = Object.entries(descriptions).map(([name, desc]) => {
-  const c = new SlashCommandBuilder().setName(name).setDescription(desc);
-  if (name === "play")
-    c.addStringOption((o) =>
-      o.setName("url").setDescription("ลิงก์ YouTube").setRequired(true),
-    );
-  if (name === "remove")
-    c.addIntegerOption((o) =>
-      o
-        .setName("position")
-        .setDescription("ลำดับในคิว")
-        .setMinValue(1)
-        .setMaxValue(30)
-        .setRequired(true),
-    );
-  return c.toJSON();
-});
+const commands = Object.entries({ ...descriptions, ...extra }).map(
+  ([name, desc]) => {
+    const c = new SlashCommandBuilder().setName(name).setDescription(desc);
+    if (["panel", "resetlink"].includes(name))
+      c.setDefaultMemberPermissions(
+        require("discord.js").PermissionFlagsBits.ManageGuild,
+      );
+    if (name === "play")
+      c.addStringOption((o) =>
+        o.setName("url").setDescription("ลิงก์ YouTube").setRequired(true),
+      );
+    if (name === "remove")
+      c.addIntegerOption((o) =>
+        o
+          .setName("position")
+          .setDescription("ลำดับในคิว")
+          .setMinValue(1)
+          .setMaxValue(30)
+          .setRequired(true),
+      );
+    return c.toJSON();
+  },
+);
 function list(q, current) {
   return [
     "🎧 " + (current ? current.title : "ยังไม่มีเพลงที่เล่น"),
@@ -85,7 +101,7 @@ async function title(t) {
       ).slice(0, 180);
   } catch {}
 }
-module.exports = { commands, descriptions, list, panel, title };
+module.exports = { extra, commands, descriptions, list, panel, title };
 function checkControl(vc, active, key, actual) {
   if (!vc) return "กรุณาเข้าห้องเสียงก่อน";
   if (active && active !== vc.id) return "กรุณาเข้าห้องเสียงเดียวกับบอต";
