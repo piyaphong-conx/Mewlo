@@ -70,7 +70,8 @@ export class Bridge extends DurableObject {
       return new Response(readable, {
         headers: {
           "Content-Type": "text/event-stream",
-          "Cache-Control": "no-store",
+          "Cache-Control": "no-cache, no-transform",
+          "Content-Encoding": "identity",
         },
       });
     }

@@ -1,3 +1,4 @@
+const pl = require("./playlists");
 const v = require("@discordjs/voice");
 const { randomUUID } = require("node:crypto");
 const { parse, audio } = require("./audio");
@@ -60,7 +61,10 @@ class Session {
       this.save();
       this.post();
     });
-    this.p.on("error", log);
+    this.p.on("error", (e) => {
+      if (this.current) this.current.failed = true;
+      log(e);
+    });
     this.p.on("idle", () => this.finish());
     this.save();
   }
@@ -132,9 +136,24 @@ class Session {
     clearTimeout(this.loading);
     this.retire(t);
     this.s.last = t.owner;
-    this.s.history = [plain(t), ...this.s.history].slice(0, 80);
+    const ok = t.r.playbackDuration && !t.failed;
+    if (ok)
+      this.s.history = [
+        { ...plain(t), at: Date.now() },
+        ...this.s.history,
+      ].slice(0, 80);
+    const repeat =
+      ok && t.url !== "!tone" && !t.skipped && this.s.queue.length < 500;
+    const copy = () => ({
+      ...plain(t),
+      key: randomUUID(),
+      seq: ++this.s.seq,
+      offset: 0,
+    });
+    if (repeat && this.s.loop === "queue") this.s.queue.push(copy());
     this.order();
-    this.save((t.r.playbackDuration ? "จบเพลง " : "เปิดไม่ได้ ") + t.title);
+    if (repeat && this.s.loop === "one") this.s.queue.unshift(copy());
+    this.save((ok ? "จบเพลง " : "เปิดไม่ได้ ") + t.title);
     this.next();
   }
   leave(keep = true, reason = "") {
@@ -243,7 +262,14 @@ class Session {
       return Object.entries(descriptions)
         .map(([k, v]) => "/" + k + " — " + v)
         .join("\n");
-    if (cmd === "queue") return list(this.s.queue, this.current);
+    if (cmd === "queue") return list(this.s.queue, this.current, arg);
+    if (cmd === "history")
+      return list(
+        this.s.history.filter((x) => x.url !== "!tone"),
+        null,
+        arg,
+        true,
+      );
     if (cmd === "now") return this.current?.title || "ไม่มีเพลงที่เล่น";
     const vc = member?.voice.channel;
     const err = checkControl(
@@ -286,7 +312,10 @@ class Session {
       this.next(true);
       return "กำลังเข้าห้อง <#" + vc.id + "> ใช้ /resume เพื่อเล่นคิวเดิม";
     }
-    if (!this.conn && ["play", "tone", "resume"].includes(cmd))
+    if (
+      !this.conn &&
+      ["play", "tone", "resume", "import", "loadplaylist"].includes(cmd)
+    )
       this.s.voice = vc.id;
     return this.act(
       { id: member.id, by: member.displayName, discord: true },
@@ -311,6 +340,11 @@ class Session {
       guest &&
       (!s.guest ||
         ![
+          "import",
+          "loop",
+          "shuffle",
+          "saveplaylist",
+          "loadplaylist",
           "play",
           "remove",
           "clear",
@@ -325,11 +359,21 @@ class Session {
     )
       return "ไม่มีสิทธิ์";
     let event;
-    if (cmd === "play" || cmd === "tone") {
+    if (cmd === "import") return pl.commit(this, user, arg);
+    if (["saveplaylist", "loadplaylist"].includes(cmd))
+      return pl.library(this, user, cmd, arg);
+    if (cmd === "shuffle") {
+      s.mode = "manual";
+      pl.shuffle(q);
+      event = "สุ่มลำดับเพลงแล้ว";
+    } else if (cmd === "loop" && ["off", "queue", "one"].includes(arg)) {
+      s.loop = arg;
+      event = "เล่นซ้ำ " + arg;
+    } else if (cmd === "play" || cmd === "tone") {
       const url = cmd === "tone" ? "!tone" : parse(String(arg));
       if (!url || (cmd === "play" && url === "!tone"))
         return "ลิงก์ YouTube ไม่ถูกต้อง";
-      if (q.length >= 30) return "คิวเต็มแล้ว";
+      if (q.length >= 500) return "คิวเต็มแล้ว";
       const item = {
         key: randomUUID(),
         url,
@@ -350,12 +394,15 @@ class Session {
       event = "ลบ " + q.splice(index, 1)[0].title;
       this.order();
     } else if (cmd === "clear") {
+      s.loop = "off";
       q.length = 0;
       event = "ล้างคิว";
     } else if (cmd === "stop") {
+      s.loop = "off";
       this.leave(false);
       event = "หยุดเล่น";
     } else if (cmd === "skip" && t) {
+      t.skipped = true;
       event = "ข้าม " + t.title;
       this.p.stop(true);
     } else if (cmd === "pause" && t) {

@@ -67,6 +67,11 @@ r.s.voice = "1";
     await p.waitForFunction(
       () => document.querySelector(".row .grow small")?.textContent === "MAX",
     );
+    m.once("dialog", (d) => d.dismiss());
+    await m.click('.row:first-child [aria-label="ลบเพลง"]');
+    await m.waitForTimeout(250);
+    assert.equal(r.s.queue.length, 2);
+    m.once("dialog", (d) => d.accept());
     await m.click('.row:first-child [aria-label="ลบเพลง"]');
     await p.waitForFunction(
       () =>
@@ -84,7 +89,35 @@ r.s.voice = "1";
     await p.waitForFunction(
       () => document.querySelector("dialog img")?.naturalWidth > 0,
     );
-    console.log("PASS mobile, guest, sync, remove, QR");
+    await m.evaluate(() => events.close());
+    await m.fill("[name=input]", "ข้อความทดสอบ");
+    const sample = {
+      url: "https://www.youtube.com/watch?v=Jg8YnXJ_kv4",
+      owner: "a",
+      by: "Test",
+      key: "song1",
+      title: "เพลงตัวอย่างหนึ่ง",
+      r: { playbackDuration: 5000 },
+    };
+    r.current = sample;
+    await m.waitForFunction(
+      () => document.querySelector(".deck h2")?.textContent === "เพลงตัวอย่างหนึ่ง",
+      null,
+      { timeout: 12000 },
+    );
+    r.s.history = [{ ...sample, at: Date.now() }];
+    r.current = { ...sample, title: "เพลงตัวอย่างสอง", key: "song2" };
+    await m.waitForFunction(
+      () => document.querySelector(".deck h2")?.textContent === "เพลงตัวอย่างสอง",
+      null,
+      { timeout: 12000 },
+    );
+    assert.equal(await m.inputValue("[name=input]"), "ข้อความทดสอบ");
+    await m.click('[data-do="page:history"]');
+    assert.match(await m.locator(".row").innerText(), /เพลงตัวอย่างหนึ่ง/);
+    console.log(
+      "PASS mobile, guest, sync, remove, QR, track change without SSE, history",
+    );
   } finally {
     await browser.close();
     a.server.close();

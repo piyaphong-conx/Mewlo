@@ -113,6 +113,26 @@ async function route(i, r) {
     });
   if (!r) return reply("กำลังเริ่มระบบหรือยังไม่ได้ตั้งค่าเซิร์ฟเวอร์นี้");
   if (i.channelId !== r.room.id) return reply("ใช้คำสั่งใน <#" + r.room.id + ">");
+  if (i.customId?.startsWith("max:music:"))
+    return require("./music-actions").click(i, r);
+  const input = i.options?.data?.[0]?.value;
+  if (
+    require("./confirmation").destructive(cmd) ||
+    cmd === "playlist" ||
+    (cmd === "play" && require("./playlists").source(input))
+  ) {
+    return require("./music-actions").initiate(
+      r,
+      i.member,
+      cmd,
+      input,
+      key,
+      async (data) => {
+        await i.reply({ ...data, flags: privateFlag });
+        return { edit: (update) => i.editReply(update) };
+      },
+    );
+  }
   if (cmd === "help") return reply(page());
   if (/^guide[0-5]$/.test(cmd)) return i.update(page(+cmd.slice(-1)));
   if (!Object.hasOwn(extra, cmd) && cmd !== "rotate") {

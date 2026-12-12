@@ -15,6 +15,12 @@ const extra = {
   panel: "สร้างหรืออัปเดตแผงขอเพลง",
 };
 const descriptions = {
+  history: "ประวัติเพลง",
+  playlist: "นำเข้า YouTube Playlist",
+  shuffle: "สุ่มเพลงที่รอ",
+  loop: "ตั้งค่าเล่นซ้ำ",
+  saveplaylist: "บันทึกคิว",
+  loadplaylist: "โหลดเพลย์ลิสต์",
   move: "ย้ายเพลงตามเลขคิว เช่น 3 ไป 1",
   volume: "ปรับระดับเสียง 0–100",
   mode: "เลือกวิธีจัดคิว",
@@ -49,7 +55,7 @@ const commands = Object.entries({ ...descriptions, ...extra }).map(
             .setName(key)
             .setDescription(label)
             .setMinValue(1)
-            .setMaxValue(30)
+            .setMaxValue(500)
             .setRequired(true),
         );
     if (name === "volume")
@@ -73,7 +79,35 @@ const commands = Object.entries({ ...descriptions, ...extra }).map(
             { name: "จัดเอง", value: "manual" },
           ),
       );
-    if (name === "play")
+    if (["queue", "history"].includes(name))
+      c.addIntegerOption((o) =>
+        o
+          .setName("page")
+          .setDescription("หน้าละ 25 เพลง")
+          .setMinValue(1)
+          .setMaxValue(20),
+      );
+    if (name === "loop")
+      c.addStringOption((o) =>
+        o
+          .setName("mode")
+          .setDescription("เล่นซ้ำ")
+          .setRequired(true)
+          .addChoices(
+            { name: "เพลงเดียว", value: "one" },
+            { name: "ทั้งคิว", value: "queue" },
+            { name: "ปิด", value: "off" },
+          ),
+      );
+    if (["saveplaylist", "loadplaylist"].includes(name))
+      c.addStringOption((o) =>
+        o
+          .setName("name")
+          .setDescription("ชื่อรายการ")
+          .setMaxLength(50)
+          .setRequired(true),
+      );
+    if (name === "play" || name === "playlist")
       c.addStringOption((o) =>
         o.setName("url").setDescription("ลิงก์ YouTube").setRequired(true),
       );
@@ -83,17 +117,24 @@ const commands = Object.entries({ ...descriptions, ...extra }).map(
           .setName("position")
           .setDescription("ลำดับในคิว")
           .setMinValue(1)
-          .setMaxValue(30)
+          .setMaxValue(500)
           .setRequired(true),
       );
     return c.toJSON();
   },
 );
-function list(q, current) {
+function list(q, current, page, history = false) {
+  const total = Math.max(1, Math.ceil(q.length / 25)),
+    n = Math.min(total, Math.max(1, parseInt(page) || 1)),
+    offset = (n - 1) * 25;
   return [
-    "🎧 " + (current ? current.title : "ยังไม่มีเพลงที่เล่น"),
-    "คิวถัดไป (" + q.length + "/30)",
-    ...q.map((t, i) => i + 1 + ". " + t.title.slice(0, 46)),
+    history
+      ? "ประวัติเพลงล่าสุด"
+      : "🎧 " + (current ? current.title : "ยังไม่มีเพลงที่เล่น"),
+    q.length + " เพลง • หน้า " + n + "/" + total,
+    ...q
+      .slice(offset, offset + 25)
+      .map((t, i) => offset + i + 1 + ". " + t.title.slice(0, 46)),
   ].join("\n");
 }
 function panel(t, paused) {

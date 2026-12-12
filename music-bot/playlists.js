@@ -1,0 +1,258 @@
+const { randomUUID } = require("node:crypto");
+const { spawn } = require("node:child_process");
+const { createInterface } = require("node:readline");
+const { escapeMarkdown } = require("discord.js");
+const { parse } = require("./audio");
+const LIMIT = 500;
+const jobs = new Map();
+let active = 0;
+function source(input) {
+  try {
+    const u = new URL(input);
+    if (
+      ![
+        "youtube.com",
+        "www.youtube.com",
+        "m.youtube.com",
+        "music.youtube.com",
+        "youtu.be",
+      ].includes(u.hostname) ||
+      !["http:", "https:"].includes(u.protocol) ||
+      u.username ||
+      u.password
+    )
+      return;
+    const id = u.searchParams.get("list");
+    if (!/^[\w-]{2,100}$/.test(id || "")) return;
+    const single = parse(input),
+      mix = id.startsWith("RD");
+    const seed =
+      single ||
+      (mix && id.length === 13
+        ? "https://www.youtube.com/watch?v=" + id.slice(2)
+        : null);
+    return {
+      id,
+      single,
+      mix,
+      url:
+        mix && seed
+          ? seed + "&list=" + id
+          : "https://www.youtube.com/playlist?list=" + id,
+    };
+  } catch {}
+}
+function start(r, user, input) {
+  const src = source(input);
+  if (!src) return { error: "กรุณาใช้ลิงก์ YouTube หรือ YouTube Music ที่มี list=" };
+  if (
+    active >= 2 ||
+    [...jobs.values()].some((j) => j.guild === r.id && !j.done)
+  )
+    return { error: "กำลังอ่านรายการอื่น กรุณารอสักครู่" };
+  if (jobs.size >= 40) return { error: "รายการตัวอย่างเต็ม ลองอีกครั้งภายหลัง" };
+  const job = {
+    id: randomUUID(),
+    guild: r.id,
+    owner: user.id,
+    name: src.mix ? "YouTube Mix" : "YouTube Playlist",
+    single: src.single,
+    items: [],
+    read: 0,
+    done: false,
+  };
+  jobs.set(job.id, job);
+  setTimeout(() => jobs.delete(job.id), 600000).unref();
+  const { DISCORD_TOKEN, RELAY_SECRET, ...env } = process.env;
+  const child = spawn(
+    "python",
+    [
+      "-m",
+      "yt_dlp",
+      "--ignore-config",
+      "--flat-playlist",
+      "--lazy-playlist",
+      "--playlist-end",
+      "500",
+      "--dump-json",
+      "--quiet",
+      "--no-warnings",
+      "--socket-timeout",
+      "10",
+      "--retries",
+      "1",
+      src.url,
+    ],
+    {
+      windowsHide: true,
+      env: { ...env, PYTHONPATH: __dirname + "/vendor" },
+      stdio: ["ignore", "pipe", "ignore"],
+    },
+  );
+  active++;
+  const timeout = setTimeout(() => child.kill(), 60000);
+  job.cancel = () => {
+    if (!job.done) child.kill();
+    jobs.delete(job.id);
+  };
+  createInterface({ input: child.stdout }).on("line", (line) => {
+    try {
+      const x = JSON.parse(line);
+      if (job.read >= LIMIT) return;
+      job.read++;
+      if (x.playlist_title) job.name = String(x.playlist_title).slice(0, 110);
+      if (
+        !/^[\w-]{11}$/.test(x.id || "") ||
+        ["private", "premium_only", "subscriber_only", "needs_auth"].includes(
+          x.availability,
+        ) ||
+        /^\[?(deleted|private) video\]?$/i.test(x.title || "")
+      )
+        return;
+      job.items.push({
+        url: "https://www.youtube.com/watch?v=" + x.id,
+        title: escapeMarkdown(
+          String(x.title || x.id).replace(/[\r\n]/g, " "),
+        ).slice(0, 180),
+      });
+    } catch {}
+  });
+  child.on("error", () => {
+    job.failed = true;
+  });
+  child.on("close", (code) => {
+    clearTimeout(timeout);
+    active--;
+    job.done = true;
+    job.failed = !!job.failed || code !== 0 || !job.items.length;
+  });
+  return job;
+}
+function find(r, user, id) {
+  const j = jobs.get(id);
+  if (j && j.guild === r.id && j.owner === user.id) return j;
+}
+function shuffle(items) {
+  for (let i = items.length - 1; i > 0; i--) {
+    const n = Math.floor(Math.random() * (i + 1));
+    [items[i], items[n]] = [items[n], items[i]];
+  }
+  return items;
+}
+function choose(items, selection) {
+  if (selection === "all" || selection === "random") return items;
+  const wanted = new Set();
+  for (const part of String(selection).split(",")) {
+    const m = /^(\d{1,3})(?:-(\d{1,3}))?$/.exec(part.trim());
+    if (!m) return [];
+    const first = +m[1],
+      last = +(m[2] || m[1]);
+    if (first < 1 || last < first || last > items.length) return [];
+    for (let i = first; i <= last; i++) wanted.add(i - 1);
+  }
+  return items.filter((_, i) => wanted.has(i));
+}
+function enqueue(r, user, items, random = false) {
+  const s = r.s,
+    seen = new Set([r.current?.url, ...s.queue.map((t) => t.url)]);
+  let fresh = [];
+  for (const t of items)
+    if (!seen.has(t.url)) {
+      seen.add(t.url);
+      fresh.push(t);
+    }
+  const unique = fresh.length;
+  if (random) fresh = shuffle(fresh).slice(0, 10);
+  const size = fresh.length;
+  fresh = fresh.slice(0, Math.max(0, LIMIT - s.queue.length));
+  for (const { title, url } of fresh)
+    s.queue.push({
+      title,
+      url,
+      seq: ++s.seq,
+      by: user.by,
+      owner: user.id,
+      key: randomUUID(),
+    });
+  const msg =
+    "เพิ่ม " +
+    fresh.length +
+    " เพลง • ซ้ำ " +
+    (items.length - unique) +
+    " • เกินคิว " +
+    (size - fresh.length);
+  if (fresh.length) {
+    r.order();
+    r.save(msg, user.by);
+    r.hold = false;
+    r.next();
+  }
+  return msg;
+}
+function commit(r, user, arg) {
+  const j = find(r, user, arg?.id);
+  if (!j) return "รายการหมดอายุหรือไม่ใช่ผู้ขอ";
+  if (arg.selection === "cancel") {
+    j.cancel();
+    return "ยกเลิกแล้ว";
+  }
+  if (arg.selection === "one" && j.single) {
+    j.cancel();
+    if (
+      r.current?.url === j.single ||
+      r.s.queue.some((t) => t.url === j.single)
+    )
+      return "มีเพลงนี้ในคิวแล้ว";
+    return r.act(user, "play", j.single);
+  }
+  if (!j.done) return "รออ่านรายการให้เสร็จก่อน";
+  const items = choose(j.items, arg.selection);
+  if (!items.length) return "ตรวจเลขเพลง เช่น 1,3-5";
+  j.cancel();
+  return enqueue(r, user, items, arg.selection === "random");
+}
+function library(r, user, cmd, arg) {
+  const name = String(arg ?? "")
+    .trim()
+    .normalize()
+    .slice(0, 50);
+  r.db.exec(
+    "CREATE TABLE IF NOT EXISTS playlists(guild TEXT,name TEXT,tracks TEXT,PRIMARY KEY(guild,name))",
+  );
+  const names = () =>
+    r.db
+      .prepare("SELECT name FROM playlists WHERE guild=? ORDER BY name")
+      .all(r.id)
+      .map((x) => x.name);
+  if (cmd === "names") return names();
+  if (!name) return "ระบุชื่อเพลย์ลิสต์";
+  const saved = r.db
+    .prepare("SELECT tracks FROM playlists WHERE guild=? AND name=?")
+    .get(r.id, name);
+  if (cmd === "loadplaylist")
+    return saved
+      ? enqueue(r, user, JSON.parse(saved.tracks))
+      : "ไม่พบเพลย์ลิสต์ชื่อนี้";
+  if (saved) return "ชื่อนี้มีอยู่แล้ว กรุณาตั้งชื่อใหม่";
+  if (names().length >= 50) return "บันทึกครบ 50 รายการแล้ว";
+  const tracks = [r.current, ...r.s.queue]
+    .filter((t) => t && t.url !== "!tone")
+    .map(({ url, title }) => ({ url, title }));
+  if (!tracks.length) return "ไม่มีเพลงให้บันทึก";
+  r.db
+    .prepare("INSERT INTO playlists VALUES(?,?,?)")
+    .run(r.id, name, JSON.stringify(tracks));
+  r.save("บันทึก " + name, user.by);
+  return "บันทึก " + name + " แล้ว " + tracks.length + " เพลง";
+}
+module.exports = {
+  source,
+  start,
+  find,
+  shuffle,
+  choose,
+  enqueue,
+  commit,
+  library,
+  LIMIT,
+};

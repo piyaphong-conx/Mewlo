@@ -1,3 +1,4 @@
+const pl = require("./playlists");
 const express = require("express"),
   QR = require("qrcode"),
   os = require("node:os");
@@ -84,6 +85,28 @@ function webServer(rooms, admin, port, origin) {
     }
     if (!user || user.expires < Date.now())
       return res.json({ join: true, name: r.room.guild.name });
+    if (cmd === "preview" || cmd === "progress") {
+      if (s.disabled || (!admin && !s.guest))
+        return res.json({ error: "ไม่มีสิทธิ์" });
+      const job =
+        cmd === "preview" ? pl.start(r, user, arg) : pl.find(r, user, arg);
+      if (!job || job.error)
+        return res.json({ error: job?.error || "ตัวอย่างหมดอายุ" });
+      const { id, name, done, items, read, failed, single } = job;
+      return res.json({
+        id,
+        name,
+        done,
+        read,
+        failed,
+        single,
+        items: done ? items : [],
+      });
+    }
+    const cf = require("./confirmation");
+    if (cf.destructive(cmd)) return res.json(cf.ask(r, user, cmd, arg));
+    if (cmd === "confirm")
+      return res.json({ message: cf.confirm(r, user, arg) });
     if (cmd && cmd !== "join")
       return res.json({ message: r.act(user, cmd, arg) });
     const item = (t) => {
@@ -104,6 +127,11 @@ function webServer(rooms, admin, port, origin) {
       elapsed: r.position(),
       empty: r.emptySince,
       mode: s.mode,
+      loop: s.loop || "off",
+      playlists: pl.library(r, user, "names"),
+      history: s.history
+        .filter((x) => x.url !== "!tone")
+        .map((t) => ({ ...item(t), at: t.at })),
       volume: s.volume,
       guest: s.guest,
       disabled: s.disabled,
@@ -120,7 +148,7 @@ function webServer(rooms, admin, port, origin) {
             })),
             channels: r.channels.map((x) => ({ id: x.id, name: x.name })),
             events: s.events,
-            history: s.history.map(item),
+
             link: process.env.GUEST_ORIGIN || "http://127.0.0.1:3781",
             code: s.code,
             stats: {

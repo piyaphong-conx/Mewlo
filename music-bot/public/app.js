@@ -48,6 +48,8 @@ function tell(s) {
 async function api(cmd, arg) {
   const res = await fetch("/api", {
     method: "POST",
+    cache: "no-store",
+    signal: AbortSignal.timeout(9500),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ room, cmd, arg }),
   });
@@ -73,11 +75,12 @@ function row(t, i, history = false) {
     (move ? icon("grip-vertical") : "") +
     "<small>" +
     (i + 1) +
-    '</small><img alt="" src="' +
+    '</small><img loading="lazy" alt="" src="' +
     img(t) +
     '"><div class="grow"><b>' +
     esc(t.title) +
     "</b><small>" +
+    (history && t.at ? new Date(t.at).toLocaleString("th-TH") + " · " : "") +
     esc(t.by) +
     "</small></div>" +
     (history
@@ -156,6 +159,18 @@ function player() {
         icon("plus") +
         "เพิ่มเพลง</button></form>"
       : "<p>ห้องนี้ปิดการควบคุมเพลงชั่วคราว</p>") +
+    '<div class="line wrap playlistbar">' +
+    btn("page:history", "history", "ประวัติ") +
+    (a
+      ? btn("library", "library", "เพลย์ลิสต์") +
+        btn("shuffle", "shuffle", "", "ghost", "สุ่มคิว") +
+        '<select data-setting="loop" aria-label="เล่นซ้ำ">' +
+        opt("off", "ไม่วนซ้ำ", d.loop) +
+        opt("one", "วนเพลงเดียว", d.loop) +
+        opt("queue", "วนทั้งคิว", d.loop) +
+        "</select>"
+      : "") +
+    "</div>" +
     '<div class="spread"><div class="line"><h2>คิวถัดไป</h2><span class="badge">' +
     d.queue.length +
     "</span></div>" +
@@ -188,6 +203,7 @@ function player() {
 function other() {
   if (page === "history")
     return (
+      btn("page:player", "arrow-left", "กลับหน้าเล่นเพลง") +
       "<h2>ประวัติการเล่น</h2>" +
       (d.history.map((t, i) => row(t, i, true)).join("") || "<p>ยังไม่มีประวัติ</p>")
     );
@@ -331,10 +347,12 @@ async function sync() {
     if (id !== version || drag) return;
     if (r.error) {
       root.textContent = r.error;
-      if (r.error.includes("Discord")) setTimeout(sync, 2000);
+      if (r.error.includes("เชื่อมต่อ")) setTimeout(sync, 2000);
       return;
     }
     if (r.join) {
+      d = null;
+      page = "player";
       if (!document.querySelector(".welcome"))
         root.innerHTML =
           '<div class="welcome"><img src="/512.png" alt="Cyber Cat"><h2>เข้าห้อง ' +
@@ -342,10 +360,20 @@ async function sync() {
           '</h2><p>ตั้งชื่อเล่นเพื่อขอเพลง</p><form><input required maxlength="24" name="input" placeholder="ชื่อเล่นของคุณ"><button class="primary">เข้าห้อง</button></form></div>';
       return;
     }
+    if (!r.room) return;
+    const same =
+      d &&
+      JSON.stringify({ ...d, elapsed: 0 }) ===
+        JSON.stringify({ ...r, elapsed: 0 });
     d = r;
     room = r.room;
     localStorage.room = room;
     stamp = Date.now();
+    lastGood = stamp;
+    if (same && root.querySelector("main")) {
+      clock();
+      return;
+    }
     draw();
   } catch {
     tell("ขาดการเชื่อมต่อ กำลังลองใหม่");
@@ -357,6 +385,8 @@ root.onsubmit = (e) => {
   const val = input.value.trim();
   if (!val) return;
   input.value = "";
+  if (!e.target.closest(".welcome") && /[?&]list=/.test(val))
+    return playlist(val);
   act(e.target.closest(".welcome") ? "join" : "play", val);
 };
 root.onchange = (e) => {
@@ -371,6 +401,34 @@ document.onclick = async (e) => {
   const action = e.target.closest("[data-do]")?.dataset.do;
   if (!action) return;
   const [cmd, arg] = action.split(":");
+  if (cmd === "library") return library();
+  if (cmd === "saveplaylist" || cmd === "loadplaylist") {
+    const name = modal
+      .querySelector(cmd === "saveplaylist" ? "input" : "select")
+      ?.value?.trim();
+    if (!name) return;
+    modal.close();
+    return act(cmd, name);
+  }
+  if (cmd === "import") {
+    const id = modal.dataset.job;
+    const selection =
+      arg === "selected"
+        ? Array.from(
+            modal.querySelectorAll("input:checked"),
+            (x) => x.value,
+          ).join(",")
+        : arg;
+    if (!selection) return;
+    modal.close();
+    return act("import", { id, selection });
+  }
+  if (["remove", "stop", "clear"].includes(cmd)) {
+    const a = await api(cmd, arg);
+    if (!a.id) return tell(a.error || "กรุณาลองใหม่");
+    if (confirm(a.question)) return act("confirm", a.id);
+    return;
+  }
   if (cmd === "page") {
     page = arg;
     draw();
@@ -409,6 +467,8 @@ document.onclick = async (e) => {
     return;
   }
   if (cmd === "again") {
+    page = "player";
+    draw();
     act("play", d.history.find((t) => t.key === arg).url);
     return;
   }
@@ -419,10 +479,7 @@ document.onclick = async (e) => {
     });
     return;
   }
-  if (
-    ["clear", "stop", "disable", "rotate"].includes(cmd) &&
-    !confirm("ยืนยันการดำเนินการนี้หรือไม่?")
-  )
+  if (["disable", "rotate"].includes(cmd) && !confirm("ยืนยันการดำเนินการนี้หรือไม่?"))
     return;
   act(cmd, arg);
 };
@@ -438,9 +495,113 @@ root.ondrop = (e) => {
 };
 root.ondragend = () => (drag = null);
 setInterval(clock, 1000);
+let lastGood = 0,
+  busy = false;
+async function refresh() {
+  if (busy || drag || document.hidden) return;
+  busy = true;
+  try {
+    await sync();
+  } finally {
+    busy = false;
+  }
+}
+setInterval(() => {
+  if (d && Date.now() - lastGood >= 4500) refresh();
+}, 2500);
+window.addEventListener("online", refresh);
+window.addEventListener("pageshow", refresh);
+window.addEventListener("focus", refresh);
+document.addEventListener("visibilitychange", refresh);
 const events = new EventSource("/events");
-events.onmessage = sync;
+events.onmessage = refresh;
 events.onopen = sync;
 events.onerror = () => tell("กำลังเชื่อมต่ออีกครั้ง");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 sync();
+function library() {
+  modal.innerHTML =
+    '<div class="stack"><div class="spread"><h2>เพลย์ลิสต์ของห้อง</h2>' +
+    btn("close", "x") +
+    '</div><input maxlength="50" placeholder="ชื่อรายการใหม่" aria-label="ชื่อเพลย์ลิสต์">' +
+    btn("saveplaylist", "save", "บันทึกเพลงปัจจุบันและคิว", "primary") +
+    (d.playlists?.length
+      ? '<select aria-label="รายการที่บันทึก">' +
+        d.playlists.map((name) => opt(name, name, "")).join("") +
+        "</select>" +
+        btn("loadplaylist", "list-plus", "เพิ่มรายการเข้าคิว")
+      : "<small>ยังไม่มีรายการที่บันทึก</small>") +
+    "</div>";
+  modal.showModal();
+  lucide.createIcons();
+}
+async function playlist(input) {
+  const initialRoom = room;
+  const marker = crypto.randomUUID();
+  modal.dataset.preview = marker;
+  modal.innerHTML = "<p>กำลังอ่านเพลย์ลิสต์…</p>" + btn("close", "x", "ปิด");
+  modal.showModal();
+  lucide.createIcons();
+  try {
+    let j = await api("preview", input);
+    while (
+      modal.open &&
+      modal.dataset.preview === marker &&
+      room === initialRoom
+    ) {
+      if (j.error || !j.id) {
+        modal.close();
+        tell(j.error || "อ่านรายการไม่ได้");
+        return;
+      }
+      modal.dataset.job = j.id;
+      if (j.done) {
+        modal.innerHTML =
+          '<div class="stack"><div class="spread"><b>' +
+          esc(j.name) +
+          "</b>" +
+          btn("import:cancel", "x", "", "ghost", "ยกเลิก") +
+          "</div><small>" +
+          j.items.length +
+          " เพลง • ข้าม " +
+          (j.read - j.items.length) +
+          " รายการ" +
+          (j.failed
+            ? " • อ่านได้ไม่ครบ"
+            : j.read === 500
+              ? " • จำกัด 500 รายการ"
+              : "") +
+          '</small><div class="choices">' +
+          j.items
+            .map(
+              (t, i) =>
+                '<label><input type="checkbox" value="' +
+                (i + 1) +
+                '">' +
+                (i + 1) +
+                ". " +
+                esc(t.title) +
+                "</label>",
+            )
+            .join("") +
+          "</div>" +
+          (j.items.length
+            ? btn("import:all", "list-plus", "เพิ่มทั้งหมด", "primary") +
+              btn("import:selected", "check", "เพิ่มที่เลือก") +
+              btn("import:random", "shuffle", "สุ่ม 10 เพลง")
+            : "") +
+          (j.single ? btn("import:one", "music", "เฉพาะเพลงนี้") : "") +
+          "</div>";
+        lucide.createIcons();
+        return;
+      }
+      modal.querySelector("p").textContent = "อ่านแล้ว " + j.read + " รายการ…";
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      if (!modal.open || modal.dataset.preview !== marker) return;
+      j = await api("progress", j.id);
+    }
+  } catch {
+    modal.close();
+    tell("โหลดเพลย์ลิสต์ไม่สำเร็จ");
+  }
+}

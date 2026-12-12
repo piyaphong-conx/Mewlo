@@ -1,5 +1,8 @@
 const { Client, GatewayIntentBits: I, MessageFlags } = require("discord.js");
 
+const pl = require("./playlists");
+const music = require("./music-actions");
+const { destructive } = require("./confirmation");
 const { parse, probe } = require("./audio");
 const { commands, descriptions } = require("./controls");
 const { DISCORD_TOKEN, TEXT_CHANNEL_ID } = process.env;
@@ -14,8 +17,26 @@ client.on("messageCreate", (m) => {
   const handle = session.discord.bind(session);
   const say = (data) => m.channel.send(data).catch(log);
   const s = m.content.trim();
-  if (parse(s) && s !== "!tone") return void say(handle(m.member, "play", s));
+
   const [cmd, arg, dest] = s.slice(1).split(/\s+/);
+  if (pl.source(s))
+    return void music
+      .initiate(session, m.member, "playlist", s, null, (data) =>
+        m.channel.send(data),
+      )
+      .catch(log);
+  if (parse(s) && s !== "!tone") return void say(handle(m.member, "play", s));
+  if (
+    s.startsWith("!") &&
+    (destructive(cmd) ||
+      cmd === "playlist" ||
+      (cmd === "play" && pl.source(arg)))
+  )
+    return void music
+      .initiate(session, m.member, cmd, arg, null, (data) =>
+        m.channel.send(data),
+      )
+      .catch(log);
   if (s.startsWith("!") && Object.hasOwn(descriptions, cmd))
     void say(
       handle(m.member, cmd, cmd === "move" ? [arg, dest].join(" ") : arg),
@@ -24,7 +45,7 @@ client.on("messageCreate", (m) => {
 client.on("interactionCreate", (i) => {
   if (
     !i.isChatInputCommand() &&
-    !(i.isButton() && i.customId.startsWith("max:"))
+    !((i.isButton() || i.isModalSubmit()) && i.customId.startsWith("max:"))
   )
     return;
   require("./sharing")
