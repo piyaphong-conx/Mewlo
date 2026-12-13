@@ -747,3 +747,186 @@ input::placeholder {
   border-color: #b81542;
   box-shadow: 0 0 0 2px #b8154226;
 }
+
+.row button.playnow {
+  color: #c31e67;
+}
+.row button.playnow svg {
+  fill: currentColor;
+}
+.row .slot {
+  display: inline-block;
+  flex: none;
+  width: 29px;
+  height: 29px;
+}
+@media (max-width: 760px) {
+  .row .slot {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+/* themed dropdown */
+.dd {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+.ddbtn {
+  background: #fff0f6;
+  border: 1px solid #efb8d1;
+  padding: 8px 10px 8px 12px;
+  gap: 6px;
+  max-width: 100%;
+  font-size: 14px;
+}
+.sheet .ddbtn {
+  font-size: 13px;
+  color: #9d2054;
+}
+.toolbar .ddbtn {
+  background: #ffeaf3;
+}
+.playlistbar .ddbtn {
+  padding: 7px 8px 7px 10px;
+}
+.ddbtn:hover,
+.dd.open .ddbtn {
+  background: #ffdae9;
+  border-color: #d53279;
+}
+.ddbtn:disabled {
+  opacity: 0.4;
+}
+.ddtext {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ddbtn svg {
+  width: 16px;
+  height: 16px;
+  color: #b3245f;
+  transition: transform 0.18s ease;
+}
+.dd.open .ddbtn svg {
+  transform: rotate(180deg);
+}
+.ddlist {
+  position: fixed;
+  z-index: 20;
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  min-width: 140px;
+  max-width: min(320px, calc(100vw - 16px));
+  overflow: auto;
+  background: #ffffff;
+  border: 1px solid #f3c3d8;
+  border-radius: 14px;
+  box-shadow: 0 14px 36px #9d265026;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+  transform-origin: top center;
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
+  outline: none;
+}
+.ddlist.up {
+  transform: translateY(6px) scale(0.98);
+  transform-origin: bottom center;
+}
+.ddlist.show {
+  opacity: 1;
+  transform: none;
+}
+.ddlist [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  color: #6e4258;
+  font-size: 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ddlist [role="option"] span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ddlist [role="option"].active {
+  background: #ffe1ed;
+  color: #a81654;
+}
+.ddlist [role="option"][aria-selected="true"] {
+  background: #ffd3e6;
+  color: #a81654;
+  font-weight: 600;
+}
+.ddlist [role="option"] svg {
+  width: 16px;
+  height: 16px;
+  visibility: hidden;
+  color: #c31e67;
+}
+.ddlist [role="option"][aria-selected="true"] svg {
+  visibility: visible;
+}
+dialog .dd {
+  width: 100%;
+}
+dialog .ddbtn {
+  width: 100%;
+  justify-content: space-between;
+}
+@media (max-width: 760px) {
+  .toolbar .dd {
+    max-width: 40vw;
+  }
+}
+
+.row .rowacts {
+  display: grid;
+  grid-template-columns: repeat(4, 32px);
+  align-items: center;
+  justify-items: center;
+  gap: 2px;
+  flex: none;
+}
+.row .rowacts button,
+.row .rowacts .slot {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.row .rowacts svg {
+  width: 18px;
+  height: 18px;
+}
+.row .rowacts button.remove:hover {
+  background: #ffe3e8;
+  color: #b81542;
+}
+@media (max-width: 760px) {
+  .row .rowacts {
+    grid-template-columns: repeat(4, 30px);
+    gap: 0;
+  }
+  .row .rowacts button,
+  .row .rowacts .slot {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+  }
+  .row .rowacts svg {
+    width: 17px;
+    height: 17px;
+  }
+}

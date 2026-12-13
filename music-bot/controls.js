@@ -30,6 +30,7 @@ const descriptions = {
   pause: "พักเพลง",
   resume: "เล่นต่อ",
   skip: "ข้ามเพลง",
+  playnow: "เล่นเพลงในคิวทันทีตามลำดับ",
   stop: "ล้างคิวและออกจากห้อง",
   queue: "ดูคิวเพลง",
   remove: "ลบเพลงในคิวตามลำดับ",
@@ -111,7 +112,7 @@ const commands = Object.entries({ ...descriptions, ...extra }).map(
       c.addStringOption((o) =>
         o.setName("url").setDescription("ลิงก์ YouTube").setRequired(true),
       );
-    if (name === "remove")
+    if (name === "remove" || name === "playnow")
       c.addIntegerOption((o) =>
         o
           .setName("position")

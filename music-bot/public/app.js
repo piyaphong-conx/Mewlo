@@ -31,14 +31,33 @@ const img = (t) =>
   t && t.url !== "!tone"
     ? "https://i.ytimg.com/vi/" + t.url.slice(-11) + "/hqdefault.jpg"
     : "/cat.png?v=pink";
-const opt = (id, label, value) =>
-  '<option value="' +
-  esc(id) +
-  '" ' +
-  (id === value ? "selected" : "") +
-  ">" +
-  esc(label) +
-  "</option>";
+// themed dropdown replacing the native <select>
+const dd = (setting, label, options, value, disabled = false, cls = "") => {
+  const list = options.map(([id, text]) => [String(id), String(text)]);
+  const current =
+    list.find(([id]) => id === String(value ?? "")) || list[0] || ["", ""];
+  return (
+    '<div class="dd ' +
+    cls +
+    '" data-dd="' +
+    esc(setting) +
+    '"' +
+    (setting ? ' data-setting="' + esc(setting) + '"' : "") +
+    ' data-value="' +
+    esc(current[0]) +
+    '" data-options="' +
+    esc(JSON.stringify(list)) +
+    '"><button type="button" class="ddbtn" aria-haspopup="listbox" aria-expanded="false" aria-label="' +
+    esc(label) +
+    '"' +
+    (disabled ? " disabled" : "") +
+    '><span class="ddtext">' +
+    esc(current[1]) +
+    "</span>" +
+    icon("chevron-down") +
+    "</button></div>"
+  );
+};
 const ask = document.querySelector("#ask");
 let askDone;
 const ui = {
@@ -202,13 +221,28 @@ function row(t, i, history = false) {
     "</small></div>" +
     (history
       ? btn("again:" + t.key, "plus", "", "ghost", "เพิ่มอีกครั้ง")
-      : (move
-          ? (i ? btn("up:" + i, "chevron-up", "", "ghost", "เลื่อนขึ้น") : "") +
+      : (move ? '<span class="rowacts">' : "") +
+        (move
+          ? btn("playnow:" + t.key, "play", "", "ghost playnow", "เล่นเพลงนี้เลย").replace(
+              "<button ",
+              '<button title="เล่นเพลงนี้เลย" ',
+            )
+          : "") +
+        (move
+          ? (i
+              ? btn("up:" + i, "chevron-up", "", "ghost", "เลื่อนขึ้น")
+              : '<span class="slot" aria-hidden="true"></span>') +
             (i < d.queue.length - 1
               ? btn("down:" + i, "chevron-down", "", "ghost", "เลื่อนลง")
-              : "")
+              : '<span class="slot" aria-hidden="true"></span>')
           : "") +
-        (move ? btn("remove:" + t.key, "x", "", "ghost", "ลบเพลง") : "")) +
+        (move
+          ? btn("remove:" + t.key, "trash-2", "", "ghost remove", "ลบออกจากคิว").replace(
+              "<button ",
+              '<button title="ลบออกจากคิว" ',
+            )
+          : "") +
+        (move ? "</span>" : "")) +
     "</div>"
   );
 }
@@ -281,22 +315,32 @@ function player() {
     (a
       ? btn("library", "library", "เพลย์ลิสต์") +
         btn("shuffle", "shuffle", "", "ghost", "สุ่มคิว") +
-        '<select data-setting="loop" aria-label="เล่นซ้ำ">' +
-        opt("off", "ไม่วนซ้ำ", d.loop) +
-        opt("one", "วนเพลงเดียว", d.loop) +
-        opt("queue", "วนทั้งคิว", d.loop) +
-        "</select>"
+        dd(
+          "loop",
+          "เล่นซ้ำ",
+          [
+            ["off", "ไม่วนซ้ำ"],
+            ["one", "วนเพลงเดียว"],
+            ["queue", "วนทั้งคิว"],
+          ],
+          d.loop,
+        )
       : "") +
     "</div>" +
     '<div class="spread"><div class="line"><h2>คิวถัดไป</h2><span class="badge">' +
     d.queue.length +
     "</span></div>" +
     (a
-      ? '<select aria-label="จัดคิว" data-setting="mode">' +
-        opt("fair", "Fair Queue", d.mode) +
-        opt("fifo", "มาก่อนเล่นก่อน", d.mode) +
-        opt("manual", "จัดเอง", d.mode) +
-        "</select>"
+      ? dd(
+          "mode",
+          "จัดคิว",
+          [
+            ["fair", "Fair Queue"],
+            ["fifo", "มาก่อนเล่นก่อน"],
+            ["manual", "จัดเอง"],
+          ],
+          d.mode,
+        )
       : esc(d.mode)) +
     '</div><div class="spread tabs"><small>' +
     (d.mode === "fair"
@@ -389,6 +433,7 @@ function other() {
   );
 }
 function draw() {
+  const ddState = ddRemember();
   const old = root.querySelector("input[name=input]"),
     focus = document.activeElement === old,
     scroll = root.querySelector(".list")?.scrollTop;
@@ -413,13 +458,19 @@ function draw() {
     '</header><main><div class="spread toolbar"><div class="line">' +
     icon("headphones") +
     (d.admin
-      ? '<select data-setting="room" aria-label="เซิร์ฟเวอร์">' +
-        d.rooms.map((r) => opt(r.id, r.name, room)).join("") +
-        '</select><select aria-label="ห้องเสียง" data-setting="voice" ' +
-        (d.connected ? "disabled" : "") +
-        ">" +
-        d.channels.map((c) => opt(c.id, c.name, d.voiceId)).join("") +
-        "</select>"
+      ? dd(
+        "room",
+        "เซิร์ฟเวอร์",
+        d.rooms.map((r) => [r.id, r.name]),
+        room,
+      ) +
+      dd(
+        "voice",
+        "ห้องเสียง",
+        d.channels.map((c) => [c.id, c.name]),
+        d.voiceId,
+        d.connected,
+      )
       : esc(d.name) + " / " + esc(d.voice)) +
     '</div><div class="line"><span class="dot"></span><span class="muted">' +
     (d.connected ? "เชื่อมต่อแล้ว" : "Discord") +
@@ -442,6 +493,7 @@ function draw() {
   if (scroll && root.querySelector(".list"))
     root.querySelector(".list").scrollTop = scroll;
   lucide.createIcons();
+  ddRestore(ddState);
   clock();
 }
 function clock() {
@@ -572,15 +624,216 @@ root.onchange = (e) => {
     sync();
   } else if (key) act(key, key === "volume" ? Number(val) : val);
 };
+// ---- themed dropdown (replaces native <select>) ----
+let ddOpen = null;
+const ddOptions = (box) => JSON.parse(box.dataset.options || "[]");
+function ddPlace() {
+  if (!ddOpen) return;
+  const { box, list } = ddOpen,
+    b = box.querySelector(".ddbtn").getBoundingClientRect(),
+    vw = document.documentElement.clientWidth,
+    vh = window.innerHeight,
+    gap = 6,
+    edge = 8;
+  list.style.maxHeight = "";
+  list.style.minWidth = Math.max(b.width, 140) + "px";
+  const below = vh - b.bottom - gap - edge,
+    above = b.top - gap - edge,
+    h = list.scrollHeight + 2,
+    up = h > below && above > below;
+  list.style.maxHeight = Math.max(80, up ? above : below) + "px";
+  const lh = list.offsetHeight,
+    lw = list.offsetWidth;
+  let left = b.left;
+  if (left + lw > vw - edge) left = b.right - lw;
+  list.style.left = Math.max(edge, left) + "px";
+  list.style.top = (up ? b.top - gap - lh : b.bottom + gap) + "px";
+  list.classList.toggle("up", up);
+}
+function ddActive(i) {
+  if (!ddOpen) return;
+  const opts = [...ddOpen.list.querySelectorAll('[role="option"]')];
+  if (!opts.length) return;
+  i = Math.max(0, Math.min(opts.length - 1, i));
+  opts.forEach((o, n) => o.classList.toggle("active", n === i));
+  ddOpen.index = i;
+  ddOpen.list.setAttribute("aria-activedescendant", opts[i].id);
+  opts[i].scrollIntoView({ block: "nearest" });
+}
+function ddClose(focus = false) {
+  if (!ddOpen) return;
+  const { box, list } = ddOpen;
+  ddOpen = null;
+  const trigger = box.querySelector(".ddbtn");
+  trigger?.setAttribute("aria-expanded", "false");
+  box.classList.remove("open");
+  list.classList.remove("show");
+  const remove = () => list.remove();
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) remove();
+  else setTimeout(remove, 160);
+  if (focus && trigger?.isConnected) trigger.focus({ preventScroll: true });
+}
+function ddShow(box, focusEdge) {
+  if (ddOpen?.box === box) return;
+  ddClose();
+  const trigger = box.querySelector(".ddbtn");
+  if (!trigger || trigger.disabled) return;
+  const options = ddOptions(box),
+    value = box.dataset.value,
+    name = box.dataset.dd,
+    list = document.createElement("div");
+  list.className = "ddlist";
+  list.id = "ddlist-" + name;
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", trigger.getAttribute("aria-label") || "");
+  list.tabIndex = -1;
+  list.innerHTML = options
+    .map(
+      ([id, text], n) =>
+        '<div role="option" id="ddopt-' +
+        name +
+        "-" +
+        n +
+        '" data-value="' +
+        esc(id) +
+        '" aria-selected="' +
+        (id === value) +
+        '"><span>' +
+        esc(text) +
+        "</span>" +
+        icon("check") +
+        "</div>",
+    )
+    .join("");
+  (box.closest("dialog") || document.body).appendChild(list);
+  lucide.createIcons();
+  ddOpen = { box, list, name, index: 0 };
+  box.classList.add("open");
+  trigger.setAttribute("aria-expanded", "true");
+  trigger.setAttribute("aria-controls", list.id);
+  ddPlace();
+  requestAnimationFrame(() => ddOpen?.list === list && list.classList.add("show"));
+  const sel = options.findIndex(([id]) => id === value);
+  ddActive(focusEdge === "last" ? options.length - 1 : Math.max(0, sel));
+  list.focus({ preventScroll: true });
+}
+function ddPick(value) {
+  if (!ddOpen) return;
+  const { box } = ddOpen,
+    key = box.dataset.setting,
+    changed = box.dataset.value !== value;
+  ddClose(true);
+  if (!changed) return;
+  box.dataset.value = value;
+  const label = ddOptions(box).find(([id]) => id === value)?.[1];
+  if (label !== undefined) box.querySelector(".ddtext").textContent = label;
+  if (key === "room") {
+    room = value;
+    sync();
+  } else if (key) act(key, value);
+}
+document.addEventListener("click", (e) => {
+  const trigger = e.target.closest(".ddbtn");
+  if (trigger) {
+    const box = trigger.closest(".dd");
+    if (ddOpen?.box === box) ddClose(true);
+    else ddShow(box);
+    return;
+  }
+  const option = e.target.closest('.ddlist [role="option"]');
+  if (option) return ddPick(option.dataset.value);
+  if (ddOpen && !e.target.closest(".ddlist")) ddClose();
+});
+document.addEventListener("pointerover", (e) => {
+  const option = e.target.closest?.('.ddlist [role="option"]');
+  if (option && ddOpen)
+    ddActive([...ddOpen.list.querySelectorAll('[role="option"]')].indexOf(option));
+});
+document.addEventListener("keydown", (e) => {
+  const trigger = e.target.closest?.(".ddbtn");
+  if (!ddOpen) {
+    if (!trigger) return;
+    if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
+      e.preventDefault();
+      ddShow(trigger.closest(".dd"), e.key === "ArrowUp" ? "last" : undefined);
+    }
+    return;
+  }
+  const n = ddOpen.list.querySelectorAll('[role="option"]').length;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    ddClose(true);
+  } else if (e.key === "ArrowDown") {
+    e.preventDefault();
+    ddActive(ddOpen.index + 1);
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    ddActive(ddOpen.index - 1);
+  } else if (e.key === "Home") {
+    e.preventDefault();
+    ddActive(0);
+  } else if (e.key === "End") {
+    e.preventDefault();
+    ddActive(n - 1);
+  } else if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    const o = ddOpen.list.querySelectorAll('[role="option"]')[ddOpen.index];
+    if (o) ddPick(o.dataset.value);
+  } else if (e.key === "Tab") ddClose();
+});
+document.addEventListener(
+  "cancel",
+  (e) => {
+    if (ddOpen) {
+      e.preventDefault();
+      ddClose(true);
+    }
+  },
+  true,
+);
+document.addEventListener(
+  "close",
+  (e) => {
+    if (ddOpen && e.target.contains(ddOpen.box)) ddClose();
+  },
+  true,
+);
+window.addEventListener("resize", () => ddPlace());
+window.addEventListener("scroll", () => ddPlace(), true);
+// keep an open list (and keyboard focus) across redraws from server updates
+function ddRemember() {
+  if (!ddOpen) return null;
+  return {
+    name: ddOpen.name,
+    index: ddOpen.index,
+    value: ddOpen.box.dataset.value,
+  };
+}
+function ddRestore(state) {
+  if (!state) return;
+  ddOpen.list.remove();
+  ddOpen = null;
+  const box = [...document.querySelectorAll(".dd")].find(
+    (x) => x.dataset.dd === state.name,
+  );
+  if (!box || box.querySelector(".ddbtn").disabled) return;
+  ddShow(box);
+  if (ddOpen) {
+    ddOpen.list.classList.add("show");
+    ddActive(state.index);
+  }
+}
 document.onclick = async (e) => {
   const action = e.target.closest("[data-do]")?.dataset.do;
   if (!action) return;
   const [cmd, arg] = action.split(":");
   if (cmd === "library") return library();
   if (cmd === "saveplaylist" || cmd === "loadplaylist") {
-    const name = modal
-      .querySelector(cmd === "saveplaylist" ? "input" : "select")
-      ?.value?.trim();
+    const name = (cmd === "saveplaylist"
+      ? modal.querySelector("input")?.value
+      : modal.querySelector(".dd")?.dataset.value
+    )?.trim();
     if (!name) return;
     modal.close();
     return act(cmd, name);
@@ -717,9 +970,15 @@ function library() {
     '</div><input maxlength="50" placeholder="ชื่อรายการใหม่" aria-label="ชื่อเพลย์ลิสต์">' +
     btn("saveplaylist", "save", "บันทึกเพลงปัจจุบันและคิว", "primary") +
     (d.playlists?.length
-      ? '<select aria-label="รายการที่บันทึก">' +
-        d.playlists.map((name) => opt(name, name, "")).join("") +
-        "</select>" +
+      ? '<div class="dd" data-dd="playlist" data-value="' +
+        esc(d.playlists[0]) +
+        '" data-options="' +
+        esc(JSON.stringify(d.playlists.map((name) => [name, name]))) +
+        '"><button type="button" class="ddbtn" aria-haspopup="listbox" aria-expanded="false" aria-label="รายการที่บันทึก"><span class="ddtext">' +
+        esc(d.playlists[0]) +
+        "</span>" +
+        icon("chevron-down") +
+        "</button></div>" +
         btn("loadplaylist", "list-plus", "เพิ่มรายการเข้าคิว")
       : "<small>ยังไม่มีรายการที่บันทึก</small>") +
     "</div>";

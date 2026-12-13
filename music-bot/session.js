@@ -153,6 +153,12 @@ class Session {
     if (repeat && this.s.loop === "queue") this.s.queue.push(copy());
     this.order();
     if (repeat && this.s.loop === "one") this.s.queue.unshift(copy());
+    if (this.jump) {
+      // "เล่นเลย": keep the chosen song first even if fair mode re-sorted the queue
+      const i = this.s.queue.findIndex((x) => x.key === this.jump);
+      this.jump = null;
+      if (i > 0) this.s.queue.unshift(...this.s.queue.splice(i, 1));
+    }
     this.save((ok ? "จบเพลง " : "เปิดไม่ได้ ") + t.title);
     this.next();
   }
@@ -280,6 +286,12 @@ class Session {
     );
     if (err) return err;
     if (this.s.disabled) return "เซิร์ฟเวอร์ถูกระงับ";
+    if (cmd === "playnow") {
+      const n = Number(String(arg ?? "").trim());
+      if (!Number.isInteger(n) || n < 1 || !this.s.queue[n - 1])
+        return "ตรวจเลขลำดับจาก /queue";
+      arg = this.s.queue[n - 1].key;
+    }
     if (cmd === "move") {
       const [from, to] = String(arg).trim().split(/\s+/).map(Number);
       const q = this.s.queue;
@@ -353,6 +365,7 @@ class Session {
           "pause",
           "resume",
           "skip",
+          "playnow",
           "stop",
           "volume",
         ].includes(cmd))
@@ -401,6 +414,23 @@ class Session {
       s.loop = "off";
       this.leave(false);
       event = "หยุดเล่น";
+    } else if (cmd === "playnow") {
+      const index = q.findIndex((x) => x.key === arg);
+      if (index < 0) return "ไม่พบเพลงในคิว";
+      const chosen = q.splice(index, 1)[0];
+      q.unshift(chosen);
+      event = "เล่นเลย " + chosen.title;
+      if (t) {
+        // same as skip: the interrupted song is not repeated by loop
+        t.skipped = true;
+        this.jump = chosen.key;
+        this.p.stop(true);
+      } else {
+        this.hold = false;
+        this.save(event, by);
+        this.next();
+        return event;
+      }
     } else if (cmd === "skip" && t) {
       t.skipped = true;
       event = "ข้าม " + t.title;

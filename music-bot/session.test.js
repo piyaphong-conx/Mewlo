@@ -221,3 +221,96 @@ test("fifo is the default and new songs always go to the end", () => {
   );
   assert.equal(r.s.queue[2].url, "!tone");
 });
+
+function playFixture() {
+  const { r } = fixture();
+  const song = (key, owner = "a") => ({
+    key,
+    title: key,
+    url: "https://www.youtube.com/watch?v=" + key.padEnd(11, "x"),
+    owner,
+    by: owner,
+    seq: 1,
+  });
+  r.current = {
+    ...song("now"),
+    close() {},
+    r: { playbackDuration: 4000 },
+  };
+  r.s.queue = [song("a"), song("b", "b"), song("c", "c")];
+  r.started = [];
+  r.next = () => {
+    const t = r.s.queue.shift();
+    if (t) r.started.push(t.key);
+    r.current = t
+      ? Object.assign(t, { r: { playbackDuration: 0 }, close() {} })
+      : null;
+  };
+  r.p.stop = () => r.finish();
+  return r;
+}
+test("play now jumps to a queued song, keeps order and mode, guests allowed", () => {
+  const r = playFixture();
+  r.s.mode = "fifo";
+  const guest = { id: "g", by: "G" };
+  assert.equal(r.act(guest, "playnow", "c"), "เล่นเลย c");
+  assert.deepEqual(r.started, ["c"]);
+  assert.deepEqual(
+    r.s.queue.map((x) => x.key),
+    ["a", "b"],
+  );
+  assert.equal(r.s.mode, "fifo");
+  assert.deepEqual(
+    r.s.history.map((x) => x.key),
+    ["now"],
+  );
+  assert.equal(r.act(guest, "playnow", "missing"), "ไม่พบเพลงในคิว");
+  r.s.guest = false;
+  assert.equal(r.act(guest, "playnow", "a"), "ไม่มีสิทธิ์");
+});
+test("play now is not trapped by loop one, and matches skip for loop queue", () => {
+  for (const loop of ["one", "queue"]) {
+    const r = playFixture();
+    r.s.loop = loop;
+    r.act({ id: "a", admin: true, by: "A" }, "playnow", "b");
+    assert.deepEqual(r.started, ["b"], loop);
+    assert.deepEqual(
+      r.s.queue.map((x) => x.key),
+      ["a", "c"],
+      loop,
+    );
+  }
+});
+test("play now keeps the chosen song first in fair mode", () => {
+  const r = playFixture();
+  r.s.mode = "fair";
+  r.act({ id: "a", admin: true, by: "A" }, "playnow", "a");
+  assert.deepEqual(r.started, ["a"]);
+  assert.equal(r.s.mode, "fair");
+});
+test("play now records no history when the current song never played", () => {
+  const r = playFixture();
+  r.current.r.playbackDuration = 0;
+  r.act({ id: "a", admin: true, by: "A" }, "playnow", "b");
+  assert.equal(r.s.history.length, 0);
+  assert.deepEqual(r.started, ["b"]);
+});
+test("play now starts the chosen song when nothing is playing, and /playnow uses queue positions", () => {
+  const r = playFixture();
+  r.current = null;
+  r.hold = true;
+  r.act({ id: "g", by: "G" }, "playnow", "b");
+  assert.equal(r.hold, false);
+  assert.deepEqual(r.started, ["b"]);
+  assert.deepEqual(
+    r.s.queue.map((x) => x.key),
+    ["a", "c"],
+  );
+  const m = { id: "b", displayName: "B", voice: { channel: { id: "vc" } } };
+  r.conn = { joinConfig: { channelId: "vc" } };
+  r.current = { key: "x", title: "x", url: "u", r: {}, close() {} };
+  r.p.stop = () => {};
+  assert.equal(r.discord(m, "playnow", "2"), "เล่นเลย c");
+  assert.equal(r.s.queue[0].key, "c");
+  assert.equal(r.discord(m, "playnow", "9"), "ตรวจเลขลำดับจาก /queue");
+});
