@@ -19,6 +19,7 @@ const icon = (name) => '<i data-lucide="' + name + '"></i>';
 const btn = (action, i, text = "", cls = "ghost", hint = "") =>
   '<button type="button" class="' +
   cls +
+  (text ? "" : " icon") +
   '" data-do="' +
   esc(action) +
   '" aria-label="' +
@@ -32,7 +33,7 @@ const img = (t) =>
     ? "https://i.ytimg.com/vi/" + t.url.slice(-11) + "/hqdefault.jpg"
     : "/cat.png?v=pink";
 // themed dropdown replacing the native <select>
-const dd = (setting, label, options, value, disabled = false, cls = "") => {
+const dd = (setting, label, options, value, disabled = false, cls = "", lead = "") => {
   const list = options.map(([id, text]) => [String(id), String(text)]);
   const current =
     list.find(([id]) => id === String(value ?? "")) || list[0] || ["", ""];
@@ -51,7 +52,9 @@ const dd = (setting, label, options, value, disabled = false, cls = "") => {
     esc(label) +
     '"' +
     (disabled ? " disabled" : "") +
-    '><span class="ddtext">' +
+    ">" +
+    (lead ? icon(lead) : "") +
+    '<span class="ddtext">' +
     esc(current[1]) +
     "</span>" +
     icon("chevron-down") +
@@ -176,10 +179,7 @@ ask.addEventListener("keydown", (e) => {
   }
 });
 function tell(s) {
-  toast.hidden = false;
-  toast.textContent = s;
-  clearTimeout(timer);
-  timer = setTimeout(() => (toast.hidden = true), 3200);
+  wow.toast(s);
 }
 async function api(cmd, arg) {
   const res = await fetch("/api", {
@@ -216,11 +216,12 @@ function row(t, i, history = false) {
     '"><div class="grow"><b>' +
     esc(t.title) +
     "</b><small>" +
-    (history && t.at ? new Date(t.at).toLocaleString("th-TH") + " · " : "") +
+    (history && t.at ? when(t.at) + " · " : "") +
     esc(t.by) +
+    (timed(t) ? " · " + fmt(t.duration) : "") +
     "</small></div>" +
     (history
-      ? btn("again:" + t.key, "plus", "", "ghost", "เพิ่มอีกครั้ง")
+      ? btn("again:" + t.key, "list-plus", "", "ghost", "เพิ่มเข้าคิวอีกครั้ง")
       : (move ? '<span class="rowacts">' : "") +
         (move
           ? btn("playnow:" + t.key, "play", "", "ghost playnow", "เล่นเพลงนี้เลย").replace(
@@ -246,26 +247,39 @@ function row(t, i, history = false) {
     "</div>"
   );
 }
+const emptyArt =
+  '<svg class="emptyart" viewBox="0 0 220 170" role="img" aria-label="แมวน้อยใส่หูฟังรอเพลง">' +
+  '<ellipse class="ea-shadow" cx="110" cy="156" rx="62" ry="8"/>' +
+  '<g class="ea-cat">' +
+  '<path class="ea-body" d="M58 150c0-32 22-52 52-52s52 20 52 52z"/>' +
+  '<path class="ea-head" d="M62 66 56 26l30 20q24-8 48 0l30-20-6 40q8 12 8 26c0 26-24 42-56 42S54 118 54 92q0-14 8-26z"/>' +
+  '<path class="ea-ear" d="M64 36l18 14-15 8zM156 36l-18 14 15 8z"/>' +
+  '<path class="ea-band" d="M52 84q4-56 58-58t58 58" fill="none" stroke-width="7" stroke-linecap="round"/>' +
+  '<rect class="ea-cup" x="40" y="76" width="20" height="32" rx="9"/><rect class="ea-cup" x="160" y="76" width="20" height="32" rx="9"/>' +
+  '<path class="ea-eye" d="M86 92q6-7 12 0M122 92q6-7 12 0" fill="none" stroke-width="4" stroke-linecap="round"/>' +
+  '<path class="ea-mouth" d="M104 104q6 5 12 0" fill="none" stroke-width="3" stroke-linecap="round"/>' +
+  '<circle class="ea-blush" cx="80" cy="104" r="6"/><circle class="ea-blush" cx="140" cy="104" r="6"/>' +
+  "</g>" +
+  '<g class="ea-notes"><path class="ea-note n1" d="M182 40v-22l14-4v20"/><circle class="ea-dot n1" cx="179" cy="41" r="5"/><circle class="ea-dot n1" cx="193" cy="35" r="5"/>' +
+  '<path class="ea-note n2" d="M30 52V36l11-3"/><circle class="ea-dot n2" cx="27" cy="53" r="4.5"/></g>' +
+  '<g class="ea-petals"><path class="ea-petal p1" d="M30 112q8-10 14 0-6 9-14 0z"/><path class="ea-petal p2" d="M186 120q8-10 14 0-6 9-14 0z"/><path class="ea-petal p3" d="M170 14q7-9 12 0-5 8-12 0z"/></g>' +
+  "</svg>";
 function player() {
   const t = d.current,
     a = (d.admin || d.guest) && !d.disabled;
-  const wave = Array.from(
-    { length: 65 },
-    (_, i) =>
-      '<i style="height:' +
-      Math.round(5 + 22 * Math.abs(Math.sin(i * 4) * Math.cos(i * 0.19))) +
-      "px;animation-delay:-" +
-      i * 0.17 +
-      's"></i>',
-  ).join("");
+  const state = t ? (d.paused ? "หยุดชั่วคราว" : "กำลังเล่น") : "ว่างอยู่";
   return (
-    '<div class="layout"><section class="deck"><div class="spread"><span class="eyebrow">' +
-    (t ? (d.paused ? "PAUSED" : "NOW PLAYING") : "MAX MUSIC • STANDBY") +
-    "</span>" +
-    icon("audio-lines") +
-    '</div><img class="art" alt="ปกเพลง" src="' +
+    '<div class="layout"><section class="deck' +
+    (t ? (d.paused ? " is-paused" : " is-playing") : "") +
+    '"><div class="deckbg" aria-hidden="true"><img alt="" src="' +
     img(t) +
-    '"><h2 title="' +
+    '"></div><div class="deckstate">' +
+    (t ? '<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>' : "") +
+    "<span>" +
+    state +
+    '</span></div><div class="artwrap"><img class="art" alt="ปกเพลง" src="' +
+    img(t) +
+    '"></div><div class="meta"><h2 title="' +
     esc(t?.title) +
     '">' +
     esc(t?.title || "พร้อมรับเพลง") +
@@ -275,15 +289,15 @@ function player() {
       : d.count
         ? "เลือกเพลงแรกจาก YouTube"
         : "รอผู้ฟังเข้าห้องเสียง") +
-    '</span><div class="bar"><span id="time">0:00</span><div class="wave ' +
-    (t && !d.paused ? "playing" : "") +
-    '">' +
-    wave +
-    "</div>" +
-    icon("music") +
-    "</div>" +
+    "</span></div>" +
+    (t
+      ? '<div class="scrub"><div class="progress' +
+        (timed(t) ? " timed" : " live") +
+        (d.paused ? " paused" : "") +
+        '" aria-hidden="true"><i></i></div><div class="times"><span id="time">0:00</span><span id="total"></span></div></div>'
+      : "") +
     (a
-      ? '<div class="transport">' +
+      ? '<div class="controls"><div class="transport">' +
         btn("stop", "square", "", "ghost", "หยุดและล้างคิว") +
         btn(
           t && !d.paused ? "pause" : "resume",
@@ -293,28 +307,42 @@ function player() {
           "เล่นหรือพัก",
         ) +
         btn("skip", "skip-forward", "", "ghost", "ข้ามเพลง") +
-        '</div><div class="line volume">' +
+        '</div><div class="volume">' +
         icon("volume-2") +
-        '<input aria-label="ระดับเสียง" type="range" data-setting="volume" value="' +
+        '<input aria-label="ระดับเสียง" type="range" data-setting="volume" style="--v:' +
+        d.volume +
+        '%" value="' +
         d.volume +
         '"><small>' +
         d.volume +
-        "%</small></div>"
+        "%</small></div></div>"
       : "") +
     '<small id="countdown"></small></section>' +
     '<section class="sheet">' +
     (a
-      ? "<form novalidate>" +
-        icon("link-2") +
-        '<input required name="input" placeholder="วางลิงก์ YouTube เพื่อขอเพลง" aria-label="ลิงก์ YouTube" aria-describedby="input-error"><button class="primary" aria-label="เพิ่มเพลง">' +
-        icon("plus") +
-        'เพิ่มเพลง</button><small class="fielderror" id="input-error" hidden></small></form>'
+      ? '<form novalidate><input required name="input" placeholder="วางลิงก์ YouTube เพื่อขอเพลง" aria-label="ลิงก์ YouTube" aria-describedby="input-error"><button class="primary">เพิ่มเพลง</button><small class="fielderror" id="input-error" hidden></small></form>'
       : "<p>ห้องนี้ปิดการควบคุมเพลงชั่วคราว</p>") +
-    '<div class="line wrap playlistbar">' +
-    btn("page:history", "history", "ประวัติ") +
+    '<div class="qhead"><h2>คิวถัดไป</h2><span class="badge">' +
+    d.queue.length +
+    "</span>" +
+    // guests have no top navigation, so history stays reachable from here
+    (d.admin ? "" : btn("page:history", "history", "ประวัติ", "ghost qhist")) +
+    "</div>" +
     (a
-      ? btn("library", "library", "เพลย์ลิสต์") +
-        btn("shuffle", "shuffle", "", "ghost", "สุ่มคิว") +
+      ? '<div class="qtools"><div class="line">' +
+        dd(
+          "mode",
+          "จัดคิว",
+          [
+            ["fair", "สลับตามผู้ขอ"],
+            ["fifo", "มาก่อนเล่นก่อน"],
+            ["manual", "จัดเอง"],
+          ],
+          d.mode,
+          false,
+          "",
+          "list-ordered",
+        ) +
         dd(
           "loop",
           "เล่นซ้ำ",
@@ -324,97 +352,93 @@ function player() {
             ["queue", "วนทั้งคิว"],
           ],
           d.loop,
-        )
+          false,
+          "",
+          "repeat",
+        ) +
+        '</div><div class="line tools">' +
+        btn("shuffle", "shuffle", "", "ghost", "สุ่มคิว") +
+        btn("library", "library", "", "ghost", "เพลย์ลิสต์") +
+        (d.queue.length ? btn("clear", "list-x", "", "ghost", "ล้างคิว") : "") +
+        "</div></div>"
       : "") +
-    "</div>" +
-    '<div class="spread"><div class="line"><h2>คิวถัดไป</h2><span class="badge">' +
-    d.queue.length +
-    "</span></div>" +
-    (a
-      ? dd(
-          "mode",
-          "จัดคิว",
-          [
-            ["fair", "Fair Queue"],
-            ["fifo", "มาก่อนเล่นก่อน"],
-            ["manual", "จัดเอง"],
-          ],
-          d.mode,
-        )
-      : esc(d.mode)) +
-    '</div><div class="spread tabs"><small>' +
-    (d.mode === "fair"
-      ? "สลับเพลงตามผู้ขอ"
-      : d.mode === "manual"
-        ? "เรียงตามลำดับที่เลือก"
-        : "ตามเวลาเพิ่มเพลง") +
-    "</small>" +
-    (a && d.queue.length ? btn("clear", "list-x", "ล้างคิว") : "") +
-    '</div><div class="list">' +
+    '<div class="list">' +
     (d.queue.length
       ? d.queue.map((t, i) => row(t, i)).join("")
-      : '<div class="empty"><img class="banner" src="/sakura.webp" alt="MAX Music"><h3>ยังไม่มีเพลงในคิว</h3><p class="muted">เพิ่มเพลงจากลิงก์ YouTube หรือส่งใน Discord</p>' +
+      : '<div class="empty">' +
+        emptyArt +
+        '<h3>ยังไม่มีเพลงในคิว</h3><p class="muted">เพิ่มเพลงจากลิงก์ YouTube หรือส่งใน Discord</p>' +
         (d.admin ? btn("share", "qr-code", "ชวนเพื่อนขอเพลง") : "") +
         "</div>") +
     "</div></section></div>"
   );
 }
+const when = (ts) =>
+  new Date(ts).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" });
 function other() {
+  // guests have no top navigation, so they keep a way back
+  const back = d.admin ? "" : btn("page:player", "arrow-left", "กลับ", "ghost");
+  if (page === "guide")
+    return guide.page(btn("page:player", "arrow-left", "กลับ", "ghost"));
   if (page === "history")
     return (
-      btn("page:player", "arrow-left", "กลับหน้าเล่นเพลง") +
-      "<h2>ประวัติการเล่น</h2>" +
-      (d.history.map((t, i) => row(t, i, true)).join("") || "<p>ยังไม่มีประวัติ</p>")
+      '<div class="pagehead">' +
+      back +
+      "<h2>ประวัติการเล่น</h2><span class=\"badge\">" +
+      d.history.length +
+      "</span></div>" +
+      (d.history.map((t, i) => row(t, i, true)).join("") ||
+        '<p class="muted">ยังไม่มีประวัติ</p>')
     );
   if (page === "events")
     return (
-      "<h2>กิจกรรมในห้อง</h2>" +
+      '<div class="pagehead">' +
+      back +
+      "<h2>กิจกรรมในห้อง</h2></div>" +
       (d.events
         .map(
           (e) =>
-            '<div class="row wrap"><small>' +
-            new Date(e.time).toLocaleString("th-TH") +
-            "</small><b>" +
+            '<div class="row event"><small>' +
+            when(e.time) +
+            "</small><span><b>" +
             esc(e.by) +
-            "</b>" +
+            "</b> " +
             esc(e.action) +
-            "</div>",
+            "</span></div>",
         )
-        .join("") || "<p>ยังไม่มีกิจกรรม</p>")
+        .join("") || '<p class="muted">ยังไม่มีกิจกรรม</p>')
     );
   return (
-    '<h2>Super Admin</h2><div class="stats">' +
+    '<div class="pagehead"><h2>จัดการระบบ</h2></div><div class="stats">' +
     [
       [d.rooms.length, "เซิร์ฟเวอร์"],
       [d.stats.memory + " MB", "RAM ของบอต"],
       [d.stats.uptime + " นาที", "เวลาทำงาน"],
-      [d.stats.cores, "CPU Threads"],
+      [d.stats.cores, "เธรด CPU"],
     ]
       .map(
         ([n, l]) =>
           "<div><strong>" + n + "</strong><small>" + l + "</small></div>",
       )
       .join("") +
-    "</div>" +
+    '</div><h3 class="sect">เซิร์ฟเวอร์</h3>' +
     d.rooms
       .map(
         (r) =>
-          '<div class="row wrap"><b>' +
+          '<div class="row"><b>' +
           esc(r.name) +
-          '</b><span class="grow">' +
+          '</b><span class="grow muted">' +
           r.count +
           " ผู้ฟัง · " +
           r.queued +
           " เพลงในคิว</span>" +
-          btn(
-            "select:" + r.id,
-            "settings",
-            r.id === room ? "กำลังจัดการ" : "เลือก",
-          ) +
+          (r.id === room
+            ? '<span class="badge">กำลังจัดการ</span>'
+            : btn("select:" + r.id, "settings", "เลือก")) +
           "</div>",
       )
       .join("") +
-    "<br><h3>" +
+    '<h3 class="sect">ตั้งค่า ' +
     esc(d.name) +
     '</h3><div class="line wrap">' +
     btn(
@@ -432,8 +456,30 @@ function other() {
     "</div>"
   );
 }
+const themeBtn = () =>
+  btn(
+    "theme",
+    wow.dark() ? "sun" : "moon",
+    "",
+    "ghost themebtn",
+    wow.dark() ? "เปลี่ยนเป็นโหมดกลางวัน" : "เปลี่ยนเป็นโหมดกลางคืน",
+  ).replace(
+    "<button ",
+    '<button title="' + (wow.dark() ? "โหมดกลางวัน" : "โหมดกลางคืน") + '" aria-pressed="' + wow.dark() + '" ',
+  );
+// header entry to the command guide; pressing it again goes back to the player
+const guideBtn = (label) =>
+  btn(
+    "page:" + (page === "guide" ? "player" : "guide"),
+    "book-open",
+    label,
+    page === "guide" ? "ghost active" : "ghost",
+    "คู่มือคำสั่ง",
+  ).replace("<button ", '<button title="คู่มือคำสั่ง" aria-pressed="' + (page === "guide") + '" ');
 function draw() {
   const ddState = ddRemember();
+  const gs = page === "guide" ? guide.remember() : null;
+  const fx = wow.before(page);
   const old = root.querySelector("input[name=input]"),
     focus = document.activeElement === old,
     scroll = root.querySelector(".list")?.scrollTop;
@@ -452,11 +498,13 @@ function draw() {
             btn("page:" + id, i, l, id === page ? "active" : "ghost"),
           )
           .join("") +
-        '</nav><div class="line admin"><span class="dot"></span>MAX</div>' +
-        btn("share", "qr-code", "แชร์ห้อง")
-      : "<b>" + esc(d.user) + "</b>") +
+        '</nav><div class="line tools">' +
+        btn("share", "qr-code", "แชร์ห้อง") +
+        guideBtn("คู่มือ") +
+        themeBtn() +
+        "</div>"
+      : '<div class="line guesthead"><b>' + esc(d.user) + "</b>" + guideBtn("") + themeBtn() + "</div>") +
     '</header><main><div class="spread toolbar"><div class="line">' +
-    icon("headphones") +
     (d.admin
       ? dd(
         "room",
@@ -472,12 +520,13 @@ function draw() {
         d.connected,
       )
       : esc(d.name) + " / " + esc(d.voice)) +
-    '</div><div class="line"><span class="dot"></span><span class="muted">' +
-    (d.connected ? "เชื่อมต่อแล้ว" : "Discord") +
-    "</span>" +
-    icon("users") +
+    '</div><span class="status"><span class="dot' +
+    (d.connected ? "" : " off") +
+    '"></span>' +
+    (d.connected ? "เชื่อมต่อแล้ว" : "รอเข้าห้องเสียง") +
+    " · " +
     d.count +
-    " คน</div></div>" +
+    " คน</span></div>" +
     (d.disabled ? "<h3>เซิร์ฟเวอร์ถูกระงับ</h3>" : "") +
     (page === "player"
       ? player()
@@ -494,16 +543,59 @@ function draw() {
     root.querySelector(".list").scrollTop = scroll;
   lucide.createIcons();
   ddRestore(ddState);
+  guide.restore(gs);
+  wow.after(fx, page);
   clock();
 }
-function clock() {
+// m:ss, or h:mm:ss from one hour up
+function fmt(seconds) {
+  const s = Math.max(0, Math.floor(seconds)),
+    h = Math.floor(s / 3600),
+    m = Math.floor((s % 3600) / 60),
+    x = String(s % 60).padStart(2, "0");
+  return h ? h + ":" + String(m).padStart(2, "0") + ":" + x : m + ":" + x;
+}
+// a track has a real length only when the server sent a positive number
+function timed(t) {
+  return !!t && typeof t.duration === "number" && t.duration > 0;
+}
+// seconds played: server elapsed at the last update plus local time since then
+// (frozen while paused), never past the song length
+function played() {
+  if (!d.current) return 0;
+  const base = d.elapsedMs ?? d.elapsed * 1000,
+    ms = base + (d.paused ? 0 : Math.max(0, Date.now() - stamp)),
+    s = ms / 1000;
+  return timed(d.current) ? Math.min(s, d.current.duration) : s;
+}
+let frame = 0;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+function progress() {
+  frame = 0;
   const time = document.querySelector("#time");
-  if (!time) return;
-  const s =
-    d.elapsed +
-    (d.current && !d.paused ? Math.floor((Date.now() - stamp) / 1000) : 0);
-  time.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-  if (d.empty)
+  if (!time || !d.current) return;
+  const s = played(),
+    t = d.current,
+    bar = document.querySelector(".progress.timed i"),
+    total = document.querySelector("#total");
+  const text = fmt(s);
+  if (time.textContent !== text) time.textContent = text;
+  if (total && total.textContent !== (timed(t) ? fmt(t.duration) : ""))
+    total.textContent = timed(t) ? fmt(t.duration) : "";
+  if (!timed(t)) return;
+  if (bar) {
+    const p = (s / t.duration).toFixed(5);
+    bar.style.transform = "scaleX(" + p + ")";
+    bar.parentElement.style.setProperty("--p", p);
+  }
+  // smooth fill between server updates; reduced motion steps once a second via clock()
+  if (!d.paused && !calm.matches && s < t.duration)
+    frame = requestAnimationFrame(progress);
+}
+function clock() {
+  cancelAnimationFrame(frame);
+  progress();
+  if (d.empty && document.querySelector("#countdown"))
     document.querySelector("#countdown").textContent =
       "ออกใน " +
       Math.max(0, Math.ceil((d.empty + 900000 - Date.now()) / 1000)) +
@@ -532,8 +624,8 @@ async function sync() {
     if (!r.room) return;
     const same =
       d &&
-      JSON.stringify({ ...d, elapsed: 0 }) ===
-        JSON.stringify({ ...r, elapsed: 0 });
+      JSON.stringify({ ...d, elapsed: 0, elapsedMs: 0, now: 0 }) ===
+        JSON.stringify({ ...r, elapsed: 0, elapsedMs: 0, now: 0 });
     d = r;
     room = r.room;
     localStorage.room = room;
@@ -593,9 +685,14 @@ function youtubeLink(val) {
 }
 root.oninput = (e) => {
   if (e.target.name === "input") clearFieldError(e.target);
+  if (e.target.dataset.setting === "volume") {
+    e.target.style.setProperty("--v", e.target.value + "%");
+    e.target.nextElementSibling.textContent = e.target.value + "%";
+  }
 };
 root.onsubmit = (e) => {
   e.preventDefault();
+  if (e.target.classList.contains("gsearch")) return;
   if (e.target.closest("#ask")) return;
   const input = e.target.elements.input;
   const val = input.value.trim();
@@ -829,6 +926,13 @@ document.onclick = async (e) => {
   if (!action) return;
   const [cmd, arg] = action.split(":");
   if (cmd === "library") return library();
+  if (cmd === "theme") {
+    wow.toggleTheme();
+    draw();
+    root.querySelector('[data-do="theme"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (cmd === "playnow") wow.fly(e.target.closest(".row"));
   if (cmd === "saveplaylist" || cmd === "loadplaylist") {
     const name = (cmd === "saveplaylist"
       ? modal.querySelector("input")?.value
@@ -863,6 +967,10 @@ document.onclick = async (e) => {
   }
   if (cmd === "page") {
     page = arg;
+    if (arg === "guide") {
+      guide.open();
+      scrollTo(0, 0);
+    }
     draw();
     return;
   }
@@ -938,6 +1046,9 @@ root.ondrop = (e) => {
   drag = null;
 };
 root.ondragend = () => (drag = null);
+guide.init(() => {
+  if (d && page === "guide") draw();
+});
 setInterval(clock, 1000);
 let lastGood = 0,
   busy = false;

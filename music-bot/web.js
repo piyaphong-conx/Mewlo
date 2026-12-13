@@ -36,6 +36,10 @@ function webServer(rooms, admin, port, origin) {
       __dirname + "/node_modules/@fontsource/ibm-plex-sans-thai/files",
     ),
   );
+  // command guide for every page: built from controls.js + guide.js, no secrets, so guests may read it too
+  app.get("/guide.json", (req, res) =>
+    res.json(require("./guide-data").guideData()),
+  );
   app.use(express.static(__dirname + "/public"));
   app.get("/events", (req, res) => {
     res.set({ "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" });
@@ -125,6 +129,8 @@ function webServer(rooms, admin, port, origin) {
       connected: !!r.conn,
       paused: r.p.state.status === "paused",
       elapsed: r.position(),
+      elapsedMs: r.positionMs(),
+      now: Date.now(),
       empty: r.emptySince,
       mode: s.mode,
       loop: s.loop || "off",

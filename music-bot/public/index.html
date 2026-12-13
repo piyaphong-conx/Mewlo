@@ -3,16 +3,41 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#fff4f9" />
+    <meta name="theme-color" content="#fff6fa" />
     <title>MAX Music</title>
+    <script src="/theme.js"></script>
     <link rel="icon" href="/192.png?v=pink" />
     <link rel="manifest" href="/app.webmanifest?v=pink" />
     <link rel="stylesheet" href="/style.css" />
     <script defer src="/icons.js"></script>
+    <script defer src="/wow.js"></script>
+    <script defer src="/guide-page.js"></script>
     <script defer src="/app.js"></script>
   </head>
   <body>
-    <div id="root">MAX MUSIC · กำลังเชื่อมต่อ…</div>
+    <div id="root" aria-busy="true">
+      <div class="skeleton" role="status">
+        <span class="sr">MAX MUSIC · กำลังเชื่อมต่อ…</span>
+        <div class="sk-head" aria-hidden="true">
+          <span class="sk sk-logo"></span><span class="sk sk-line w20"></span>
+          <span class="sk sk-pill"></span>
+        </div>
+        <div class="sk-layout" aria-hidden="true">
+          <div class="sk-card sk-deck">
+            <span class="sk sk-art"></span><span class="sk sk-line w60 c"></span>
+            <span class="sk sk-line w30 c"></span><span class="sk sk-bar"></span>
+            <span class="sk sk-dot c"></span>
+          </div>
+          <div class="sk-card">
+            <span class="sk sk-input"></span>
+            <span class="sk sk-line w30"></span>
+            <div class="sk-row"><span class="sk sk-thumb"></span><span class="sk sk-line w50"></span></div>
+            <div class="sk-row"><span class="sk sk-thumb"></span><span class="sk sk-line w40"></span></div>
+            <div class="sk-row"><span class="sk sk-thumb"></span><span class="sk sk-line w60"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
     <dialog id="modal"></dialog>
     <dialog
       role="dialog"
@@ -21,6 +46,6 @@
       aria-labelledby="ask-title"
       aria-describedby="ask-text"
     ></dialog>
-    <div role="status" id="toast" hidden></div>
+    <div id="toast" class="toasts" role="status" aria-live="polite"></div>
   </body>
 </html>

@@ -2,6 +2,7 @@ const pl = require("./playlists");
 const v = require("@discordjs/voice");
 const { randomUUID } = require("node:crypto");
 const { parse, audio } = require("./audio");
+const dur = require("./duration");
 const {
   title,
   panel,
@@ -28,8 +29,10 @@ function fair(q, last) {
 }
 function plain(t) {
   if (t) {
-    const { key, title, url, owner, by, offset = 0, seq } = t;
-    return { key, title, url, owner, by, offset, seq };
+    const { key, title, url, owner, by, offset = 0, seq, duration } = t;
+    return duration === undefined
+      ? { key, title, url, owner, by, offset, seq }
+      : { key, title, url, owner, by, offset, seq, duration };
   }
 }
 class Session {
@@ -39,6 +42,12 @@ class Session {
     this.changed = changed;
     this.id = room.guild.id;
     const row = db.prepare("SELECT state FROM rooms WHERE id=?").get(this.id);
+    // reuse lengths already stored in this room (for re-queueing from history)
+    try {
+      const old = row ? JSON.parse(row.state) : {};
+      for (const t of [...(old.queue || []), ...(old.history || [])])
+        if (Number.isFinite(t.duration)) dur.remember(t.url, t.duration);
+    } catch {}
     this.s = row
       ? JSON.parse(row.state)
       : {
@@ -81,10 +90,23 @@ class Session {
     return this.channel?.members.filter((m) => !m.user.bot).size || 0;
   }
   position() {
+    return Math.floor(this.positionMs() / 1000);
+  }
+  // elapsed audio in ms: where this play started plus what the audio resource
+  // really played (playbackDuration does not advance while paused)
+  positionMs() {
     return (
-      (this.current?.offset || 0) +
-      Math.floor((this.current?.r.playbackDuration || 0) / 1000)
+      (this.current?.offset || 0) * 1000 +
+      Math.max(0, Math.floor(this.current?.r?.playbackDuration || 0))
     );
+  }
+  // fill in a missing length in the background, then tell the web page
+  measure(t) {
+    if (!t || t.duration !== undefined) return Promise.resolve(false);
+    return dur.fill(t).then((changed) => {
+      if (changed) this.save();
+      return changed;
+    });
   }
   save(action, by = "ระบบ") {
     if (action)
@@ -258,6 +280,7 @@ class Session {
     this.p.play(t.r);
     this.armLoading();
     this.save("เริ่มเล่น " + t.title);
+    this.measure(t);
   }
   armLoading() {
     clearTimeout(this.loading);
@@ -395,9 +418,12 @@ class Session {
         by,
         seq: ++s.seq,
       };
+      const seen = url === "!tone" ? 2 : dur.known(url);
+      if (seen !== undefined) item.duration = seen;
       q.push(item);
       this.order();
       item.metadata = title(item).then(() => this.save());
+      this.measure(item);
       event = "เพิ่มเพลง " + item.title;
     } else if (cmd === "remove") {
       const index = discord

@@ -3,6 +3,7 @@ const { spawn } = require("node:child_process");
 const { createInterface } = require("node:readline");
 const { escapeMarkdown } = require("discord.js");
 const { parse } = require("./audio");
+const dur = require("./duration");
 const LIMIT = 500;
 const jobs = new Map();
 let active = 0;
@@ -109,12 +110,17 @@ function start(r, user, input) {
         /^\[?(deleted|private) video\]?$/i.test(x.title || "")
       )
         return;
-      job.items.push({
+      const item = {
         url: "https://www.youtube.com/watch?v=" + x.id,
         title: escapeMarkdown(
           String(x.title || x.id).replace(/[\r\n]/g, " "),
         ).slice(0, 180),
-      });
+      };
+      // flat playlists already carry "duration"; live streams have none
+      const live = ["is_live", "is_upcoming"].includes(x.live_status);
+      if (live) item.duration = null;
+      else if (x.duration != null) item.duration = dur.clean(x.duration);
+      job.items.push(item);
     } catch {}
   });
   child.on("error", () => {
@@ -165,15 +171,21 @@ function enqueue(r, user, items, random = false) {
   if (random) fresh = shuffle(fresh).slice(0, 10);
   const size = fresh.length;
   fresh = fresh.slice(0, Math.max(0, LIMIT - s.queue.length));
-  for (const { title, url } of fresh)
-    s.queue.push({
+  for (const { title, url, duration } of fresh) {
+    const item = {
       title,
       url,
       seq: ++s.seq,
       by: user.by,
       owner: user.id,
       key: randomUUID(),
-    });
+    };
+    const seconds = duration === undefined ? dur.known(url) : duration;
+    if (seconds !== undefined && (seconds === null || Number.isFinite(seconds)))
+      item.duration = seconds;
+    s.queue.push(item);
+    dur.remember(url, item.duration);
+  }
   const msg =
     "เพิ่ม " +
     fresh.length +
@@ -237,7 +249,9 @@ function library(r, user, cmd, arg) {
   if (names().length >= 50) return "บันทึกครบ 50 รายการแล้ว";
   const tracks = [r.current, ...r.s.queue]
     .filter((t) => t && t.url !== "!tone")
-    .map(({ url, title }) => ({ url, title }));
+    .map(({ url, title, duration }) =>
+      duration === undefined ? { url, title } : { url, title, duration },
+    );
   if (!tracks.length) return "ไม่มีเพลงให้บันทึก";
   r.db
     .prepare("INSERT INTO playlists VALUES(?,?,?)")
