@@ -1,4 +1,4 @@
-// MAX Music • presentation layer: theme, toasts, petals, FLIP queue, page transitions, ripple, cover tint
+// Mewlo • presentation layer: theme, toasts, petals, FLIP queue, page transitions, ripple, cover tint
 (function () {
   const doc = document.documentElement;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");

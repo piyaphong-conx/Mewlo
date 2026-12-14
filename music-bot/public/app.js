@@ -86,7 +86,7 @@ const ui = {
               : "circle-help",
       ) +
       '</div><h2 id="ask-title">' +
-      esc(o.title || "MAX Music") +
+      esc(o.title || "Mewlo") +
       '</h2><p id="ask-text">' +
       esc(message) +
       "</p>" +
@@ -490,7 +490,7 @@ function draw() {
     ["admin", "shield", "จัดการ"],
   ];
   root.innerHTML =
-    '<header><div class="brand"><img src="/192.png?v=pink" alt=""><span>MAX <em>MUSIC</em></span></div>' +
+    '<header><div class="brand"><img src="/192.png?v=pink" alt=""><span>Mewlo</span></div>' +
     (d.admin
       ? "<nav>" +
         nav
@@ -616,7 +616,7 @@ async function sync() {
       page = "player";
       if (!document.querySelector(".welcome"))
         root.innerHTML =
-          '<div class="welcome"><img src="/sakura.webp" alt="MAX Music • Cyber Cat"><h2>เข้าห้อง ' +
+          '<div class="welcome"><img src="/sakura.webp" alt="Mewlo • Cyber Cat"><h2>เข้าห้อง ' +
           esc(r.name) +
           '</h2><p>ตั้งชื่อเล่นเพื่อขอเพลง</p><form novalidate><input required maxlength="24" name="input" placeholder="ชื่อเล่นของคุณ" aria-label="ชื่อเล่น" aria-describedby="input-error"><button class="primary">เข้าห้อง</button><small class="fielderror" id="input-error" hidden></small></form></div>';
       return;

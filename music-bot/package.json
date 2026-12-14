@@ -1,7 +1,7 @@
 {
   "name": "music-bot",
   "version": "1.0.0",
-  "description": "MAX Music for a single Discord voice session",
+  "description": "Mewlo for a single Discord voice session",
   "main": "bot.js",
   "scripts": {
     "test": "node --test",

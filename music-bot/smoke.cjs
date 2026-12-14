@@ -213,7 +213,7 @@ r.s.voice = "1";
     );
     await m.click('[data-do="up:1"]');
     await p.waitForFunction(
-      () => document.querySelector(".row .grow small")?.textContent.startsWith("MAX"),
+      () => document.querySelector(".row .grow small")?.textContent.startsWith("Mewlo"),
     );
     await m.click('.row:first-child [aria-label="ลบออกจากคิว"]');
     await answer(m, "cancel");

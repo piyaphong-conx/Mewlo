@@ -62,7 +62,7 @@ function webServer(rooms, admin, port, origin) {
       /(?:^|; )maxguest=([\da-f-]+)/,
     )?.[1];
     let user = admin
-      ? { admin: true, id: "web-admin", by: "MAX" }
+      ? { admin: true, id: "web-admin", by: "Mewlo" }
       : guests.get(cookie);
     if (cmd) {
       const ip =

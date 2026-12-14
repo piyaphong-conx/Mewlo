@@ -1,5 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
 const a = {};
 function add(url, file) {
   const mime = {
@@ -14,17 +16,11 @@ function add(url, file) {
   if (!mime) throw Error(file);
   a[url] = [mime, fs.readFileSync(file).toString("base64")];
 }
-for (const name of [
-  "index.html",
-  "style.css",
-  "app.js",
-  "sw.js",
-  "app.webmanifest",
-  "192.png",
-  "512.png",
-  "sakura.webp",
-])
+// every file in public/ (so new files such as theme.js, wow.js, guide-page.js are never missed)
+for (const name of fs.readdirSync("../public").sort()) {
+  if (!fs.statSync("../public/" + name).isFile()) continue;
   add(name === "index.html" ? "/" : "/" + name, "../public/" + name);
+}
 add("/icons.js", "../node_modules/lucide/dist/umd/lucide.min.js");
 for (const w of [400, 600]) {
   const f = "ibm-plex-sans-thai-thai-" + w + "-normal.woff2";
@@ -33,4 +29,11 @@ for (const w of [400, 600]) {
     "../node_modules/@fontsource/ibm-plex-sans-thai/files/" + f,
   );
 }
+// command guide JSON: same data the app serves at GET /guide.json (built from controls.js + guide.js)
+a["/guide.json"] = [
+  "application/json; charset=utf-8",
+  Buffer.from(JSON.stringify(require("../guide-data").guideData())).toString(
+    "base64",
+  ),
+];
 fs.writeFileSync("assets.generated.js", "export default " + JSON.stringify(a));

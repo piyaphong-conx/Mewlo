@@ -1,4 +1,4 @@
-// MAX Music • command guide page ("คู่มือคำสั่ง")
+// Mewlo • command guide page ("คู่มือคำสั่ง")
 // Renders GET /guide.json (built on the server from controls.js + guide.js, so it matches /help).
 (function () {
   const esc = (x) =>

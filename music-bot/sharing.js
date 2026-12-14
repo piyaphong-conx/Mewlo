@@ -29,7 +29,7 @@ const page = (n = 0) => {
     embeds: [
       new EmbedBuilder()
         .setColor(0xec5495)
-        .setTitle("MAX Music • " + name)
+        .setTitle("Mewlo • " + name)
         .setDescription(
           intro +
             "\n\n" +
@@ -67,7 +67,7 @@ function permanent(r) {
     embeds: [
       new EmbedBuilder()
         .setColor(0xec5495)
-        .setTitle("MAX MUSIC • " + r.room.guild.name)
+        .setTitle("Mewlo • " + r.room.guild.name)
         .setDescription(
           "เข้าห้องเสียงใน Discord เพื่อฟังเพลง\nวางลิงก์ YouTube ที่นี่ หรือกดเปิดเว็บเพื่อตั้งชื่อแล้วขอเพลง",
         ),
@@ -198,14 +198,14 @@ async function route(i, r) {
   await i.deferReply(shared ? {} : { flags: privateFlag });
   const data = {
     content:
-      "**MAX Music** • " + info + "\nตั้งชื่อเล่นบนเว็บแล้วเพิ่มเพลง ฟังเสียงใน Discord",
+      "**Mewlo** • " + info + "\nตั้งชื่อเล่นบนเว็บแล้วเพิ่มเพลง ฟังเสียงใน Discord",
     components: [row(open(r), button("queue", "ดูคิว"), button("help", "คู่มือ"))],
   };
   if (i.appPermissions?.has(PermissionFlagsBits.AttachFiles))
     data.files = [
       {
         attachment: await QR.toBuffer(url(r), { width: 420 }),
-        name: "MAX-Music-QR.png",
+        name: "Mewlo-QR.png",
       },
     ];
   else data.content += "\nต้องเปิดสิทธิ์แนบไฟล์ให้บอตเพื่อแสดง QR";

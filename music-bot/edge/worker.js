@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import assets from "./assets.generated.js";
 const unavailable = () =>
-  Response.json({ error: "กำลังเชื่อมต่อ MAX Music" }, { status: 503 });
+  Response.json({ error: "กำลังเชื่อมต่อ Mewlo" }, { status: 503 });
 export default {
   async fetch(req, env, ctx) {
     const u = new URL(req.url);
@@ -22,7 +22,7 @@ export default {
       )
         return new Response(null, { status: 403 });
     } else if (path !== "/events") {
-      const entry = assets[path === "/cat.png" ? "/512.png" : path];
+      const entry = assets[path];
       if (!Array.isArray(entry)) return new Response(null, { status: 404 });
       return new Response(Uint8Array.fromBase64(entry[1]), {
         headers: {
