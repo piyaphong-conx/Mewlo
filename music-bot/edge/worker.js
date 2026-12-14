@@ -5,6 +5,11 @@ const unavailable = () =>
 export default {
   async fetch(req, env, ctx) {
     const u = new URL(req.url);
+    // Keep previously shared room links and QR codes usable.
+    if (u.hostname === "max-music-guest.piyaphong-conx.workers.dev" && u.pathname === "/" && ["GET", "HEAD"].includes(req.method)) {
+      u.hostname = "mewlo.piyaphong-conx.workers.dev";
+      return Response.redirect(u.href, 302);
+    }
     const path = u.pathname;
     if (path === "/bridge") {
       if (
