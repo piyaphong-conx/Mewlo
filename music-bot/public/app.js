@@ -665,6 +665,7 @@ function progress() {
     frame = requestAnimationFrame(progress);
 }
 function clock() {
+  if (!d) return;
   const notice = document.querySelector("#playback-notice");
   if(notice) notice.innerHTML = noticeText();
   const miniTime = document.querySelector("#mini-time");
