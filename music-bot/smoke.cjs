@@ -104,7 +104,7 @@ r.s.voice = "1";
     await p.waitForSelector(".row");
     // stacked toast slides in instead of the old single bar
     await m.waitForSelector("#toast .toastitem.in");
-    assert.match(await m.locator("#toast .toastitem").first().innerText(), /เพิ่มเพลง/);
+    assert.match(await m.locator("#toast .toastitem").first().innerText(), /รับลิงก์แล้ว/);
     // inline validation instead of the native "Please fill out this field" bubble
     assert.equal(await m.getAttribute(".sheet form", "novalidate"), "");
     await m.fill("[name=input]", "");
@@ -166,7 +166,7 @@ r.s.voice = "1";
     );
     assert.equal(
       (await m.locator('.row:first-child [data-do^="playnow:"]').innerText()).trim(),
-      "",
+      "เล่นเลย",
     );
     assert.equal(await m.locator('.row [aria-label="ลบออกจากคิว"] svg.lucide-trash-2, .row [aria-label="ลบออกจากคิว"] svg').count(), 2);
     // action icons line up in the same columns on every row (after row motion settles)
@@ -648,6 +648,57 @@ r.s.voice = "1";
     await gp.fill(".gsearch input", "");
     assert.equal(await gp.locator(".gcmd").count(), commands.length);
     await gp.screenshot({ path: shots + "/guide-mobile.png" });
+
+    // Isolated UI states: no Discord messages or audio are sent.
+    const base = await (await fetch("http://127.0.0.1:3880/api",{
+      method:"POST",headers:{origin:"http://127.0.0.1:3880","content-type":"application/json"},body:"{}"
+    })).json();
+    let view = {...base,admin:true,count:1,connected:true,playbackState:"buffering",elapsed:0,elapsedMs:0,
+      discordUrl:"https://discord.com/channels/1/1",sourceResumeAt:0,retryAt:0,events:[],
+      current:{key:"ui",title:"Mewlo UI Test",url:"https://www.youtube.com/watch?v=Jg8YnXJ_kv4",duration:222,by:"Mewlo"},
+      queue:[]};
+    view.stats={...view.stats,health:{discord:true,relay:true,database:true,sourceWaitMs:0}};
+    const testQueue=Array.from({length:8},(_,i)=>({...view.current,key:"q"+i,title:"เพลงในคิว "+(i+1)}));
+    for(const width of [1366,390,320]) {
+      view.queue=testQueue;
+      const ux=await browser.newPage({viewport:{width,height:844}});
+      ux.setDefaultTimeout(7000);
+      await ux.route("**/api", route=>route.fulfill({json:view}));
+      await ux.goto("http://127.0.0.1:3880");
+      await ux.waitForSelector(".deck");
+      await ux.waitForTimeout(650);
+      await ux.screenshot({path:shots+"/player-"+width+".png"});
+      assert.match(await ux.locator("#playback-notice").innerText(),/กำลังโหลดเสียง/);
+      assert.equal(await ux.locator(".discord-link").getAttribute("href"),view.discordUrl);
+      assert.ok(await ux.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"overflow at "+width);
+      if(width<700) {
+        await ux.evaluate(()=>scrollTo(0,document.body.scrollHeight));
+        await ux.waitForSelector("body.show-mini .mini-player",{state:"visible"});
+        assert.ok(await ux.locator(".mini-player").evaluate(el => el.getBoundingClientRect().bottom <= document.querySelector("nav").getBoundingClientRect().top + 1));
+        await ux.waitForTimeout(650);
+        await ux.screenshot({path:shots+"/mini-"+width+".png"});
+      }
+      view={...view,current:null,queue:[],playbackState:"idle"};
+      await ux.reload();await ux.waitForSelector(".deck");
+      assert.equal(await ux.locator('.deck [data-do="resume"]').isDisabled(),true);
+      assert.equal(await ux.locator('.deck [data-do="skip"]').isDisabled(),true);
+      view={...view,sourceResumeAt:Date.now()+120000};
+      await ux.reload();await ux.waitForSelector(".deck");
+      assert.match(await ux.locator("#playback-notice").innerText(),/YouTube จำกัดคำขอ/);
+      view={...view,sourceResumeAt:0,retryAt:Date.now()+30000};
+      await ux.reload();await ux.waitForSelector(".deck");
+      assert.match(await ux.locator("#playback-notice").innerText(),/ลองเปิดเพลงเดิม/);
+      await ux.click('[data-do="page:admin"]');
+      await ux.waitForSelector(".system-health");
+      await ux.waitForTimeout(650);
+      await ux.screenshot({path:shots+"/admin-"+width+".png"});
+      await ux.click('[data-do="theme"]');
+      await ux.waitForTimeout(650);
+      await ux.screenshot({path:shots+"/admin-dark-"+width+".png"});
+      assert.ok(await ux.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await ux.close();
+      view={...view,retryAt:0,playbackState:"buffering",current:{key:"ui",title:"Mewlo UI Test",url:"https://www.youtube.com/watch?v=Jg8YnXJ_kv4",duration:222,by:"Mewlo"}};
+    }
     await gctx.close();
     assert.deepEqual(native, [], "native browser dialog fired");
     console.log(

@@ -9,6 +9,7 @@ let room =
   timer,
   version = 0,
   stamp;
+let requestStatus = null, sending = false;
 const esc = (x) =>
   String(x ?? "")
     .replaceAll("&", "&amp;")
@@ -16,7 +17,7 @@ const esc = (x) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 const icon = (name) => '<i data-lucide="' + name + '"></i>';
-const btn = (action, i, text = "", cls = "ghost", hint = "") =>
+const btn = (action, i, text = "", cls = "ghost", hint = "", disabled = false) =>
   '<button type="button" class="' +
   cls +
   (text ? "" : " icon") +
@@ -24,7 +25,7 @@ const btn = (action, i, text = "", cls = "ghost", hint = "") =>
   esc(action) +
   '" aria-label="' +
   esc(hint || text || action) +
-  '">' +
+  (disabled ? '" disabled>' : '">') +
   icon(i) +
   text +
   "</button>";
@@ -192,12 +193,30 @@ async function api(cmd, arg) {
   return res.json();
 }
 async function act(cmd, arg) {
+  if (cmd === "play" && sending) return;
+  if (cmd === "play") {
+    try {
+      const u = new URL(arg), id = u.hostname === "youtu.be" ? u.pathname.slice(1) : u.searchParams.get("v");
+      if (/^[a-zA-Z0-9_-]{11}$/.test(id || "")) arg = "https://www.youtube.com/watch?v=" + id;
+    } catch {}
+  }
+  if (cmd === "play") {
+    sending = true;
+    requestStatus = {room, url: arg, text: "รับลิงก์แล้ว กำลังส่งคำขอ…"};
+    if (d) draw();
+  }
   try {
     const r = await api(cmd, arg);
-    if (r.message || r.error) tell(r.message || r.error);
+    if (cmd === "play") {
+      requestStatus = {room, url: arg, text: r.error || (r.message?.startsWith("เพิ่มเพลง") ? "รับลิงก์แล้ว กำลังอ่านชื่อเพลง…" : r.message), error: !!r.error};
+      tell(requestStatus.text);
+    } else if (r.message || r.error) tell(r.message || r.error);
     await sync();
   } catch {
+    if (cmd === "play") requestStatus = {room, text:"ยังยืนยันการรับคำขอไม่ได้ ตรวจคิวก่อนส่งซ้ำ", error:true};
     tell("เชื่อมต่อไม่ได้");
+  } finally {
+    if (cmd === "play") { sending = false; if(d) draw(); }
   }
 }
 function row(t, i, history = false) {
@@ -224,7 +243,7 @@ function row(t, i, history = false) {
       ? btn("again:" + t.key, "list-plus", "", "ghost", "เพิ่มเข้าคิวอีกครั้ง")
       : (move ? '<span class="rowacts">' : "") +
         (move
-          ? btn("playnow:" + t.key, "play", "", "ghost playnow", "เล่นเพลงนี้เลย").replace(
+          ? btn("playnow:" + t.key, "play", '<span class="action-label">เล่นเลย</span>', "ghost playnow", "เล่นเพลงนี้เลย").replace(
               "<button ",
               '<button title="เล่นเพลงนี้เลย" ',
             )
@@ -264,12 +283,53 @@ const emptyArt =
   '<path class="ea-note n2" d="M30 52V36l11-3"/><circle class="ea-dot n2" cx="27" cy="53" r="4.5"/></g>' +
   '<g class="ea-petals"><path class="ea-petal p1" d="M30 112q8-10 14 0-6 9-14 0z"/><path class="ea-petal p2" d="M186 120q8-10 14 0-6 9-14 0z"/><path class="ea-petal p3" d="M170 14q7-9 12 0-5 8-12 0z"/></g>' +
   "</svg>";
+function listeningInfo() {
+  const url = /^https:\/\/discord\.com\/channels\/\d+\/\d+$/.test(d.discordUrl || "") ? d.discordUrl : null;
+  return '<div class="listen-info"><div>' + icon("headphones") + '<span>เสียงออกใน Discord ห้อง <strong>' + esc(d.voice) + '</strong><small>เข้า Discord เพื่อฟังเพลง เว็บนี้ใช้ขอเพลงและจัดคิว</small></span></div>' +
+    (url ? '<a class="discord-link" href="' + url + '" target="_blank" rel="noopener noreferrer">เปิด Discord ' + icon("external-link") + '</a>' : '') + '</div>';
+}
+function noticeText() {
+  const wait = Math.ceil(((d.sourceResumeAt || 0) - Date.now()) / 1000);
+  const retry = Math.ceil(((d.retryAt || 0) - Date.now()) / 1000);
+  if(wait > 0) return icon("clock") + 'YouTube จำกัดคำขอ · เริ่มต่ออัตโนมัติใน ' + fmt(wait);
+  if(retry > 0) return icon("refresh-cw") + 'กำลังลองเปิดเพลงเดิมอีกครั้งใน ' + retry + ' วินาที';
+  if(sending) return 'รับลิงก์แล้ว กำลังส่งคำขอ…';
+  if(requestStatus?.room === room) {
+    if(requestStatus.error) return esc(requestStatus.text);
+    const track = [d.current, ...d.queue].find(t=>t?.url === requestStatus.url);
+    if(track && track.title === track.url.slice(-11)) return "รับคำขอแล้ว กำลังอ่านชื่อเพลง…";
+    if(track) return (track === d.current ? (d.playbackState === "buffering" ? 'กำลังโหลดเสียง · ' : 'กำลังเล่น · ') : 'อยู่ในคิวแล้ว · ') + esc(track.title);
+    if(d.history.some(t=>t.url===requestStatus.url)) return "เล่นเพลงที่ขอแล้ว · เพิ่มเพลงใหม่ได้เลย";
+    return esc(requestStatus.text || "รับคำขอแล้ว");
+  }
+  if(d.playbackState === "buffering") return 'กำลังโหลดเสียง กรุณารอสักครู่…';
+  if(!d.count) return 'เข้าห้องเสียง Discord ก่อน เพลงในคิวจะเริ่มเมื่อมีผู้ฟัง';
+  return d.current ? 'เล่นเพลงอยู่ · เพิ่มเพลงถัดไปได้เลย' : 'วางลิงก์ YouTube เพื่อเริ่มเพลงแรก';
+}
+function playbackNotice() {
+ return '<div class="playback-notice" role="status" aria-live="polite" id="playback-notice">' + noticeText() + '</div>';
+}
+function miniPlayer() {
+ if(!d.current) return '';
+ const control = (d.admin || d.guest) && !d.disabled;
+ return '<aside class="mini-player" aria-label="เครื่องเล่นขนาดเล็ก"><img alt="" src="' + img(d.current) + '"><div class="mini-meta"><b>' + esc(d.current.title) + '</b><small id="mini-time">' + fmt(played()) + '</small></div>' +
+   (control ? btn(d.paused ? "resume" : "pause", d.paused ? "play" : "pause", "", "primary", "เล่นหรือพัก") + btn("skip","skip-forward","","ghost","ข้ามเพลง") : '') + '</aside>';
+}
+function miniVisibility() {
+ const nav = root.querySelector("nav");
+ const offset = nav && getComputedStyle(nav).position === "fixed" ? nav.getBoundingClientRect().height : 0;
+ document.body.style.setProperty("--mini-offset", offset + "px");
+ const deck = root.querySelector(".deck");
+ document.body.classList.toggle("show-mini", !!d?.current && (!deck || deck.getBoundingClientRect().bottom < 100));
+}
+window.addEventListener("scroll", miniVisibility, {passive:true});
+window.addEventListener("resize", miniVisibility);
 function player() {
   const t = d.current,
     a = (d.admin || d.guest) && !d.disabled;
-  const state = t ? (d.paused ? "หยุดชั่วคราว" : "กำลังเล่น") : "ว่างอยู่";
+  const state = t ? (d.paused ? "หยุดชั่วคราว" : d.playbackState === "buffering" ? "กำลังโหลดเสียง" : "กำลังเล่น") : d.queue.length ? (d.count ? "รอเริ่มเล่น" : "รอผู้ฟัง") : "ว่างอยู่";
   return (
-    '<div class="layout"><section class="deck' +
+    listeningInfo() + playbackNotice() + '<div class="layout"><section class="deck' +
     (t ? (d.paused ? " is-paused" : " is-playing") : "") +
     '"><div class="deckbg" aria-hidden="true"><img alt="" src="' +
     img(t) +
@@ -298,15 +358,16 @@ function player() {
       : "") +
     (a
       ? '<div class="controls"><div class="transport">' +
-        btn("stop", "square", "", "ghost", "หยุดและล้างคิว") +
+        btn("stop", "square", "", "ghost", "หยุดและล้างคิว", !t && !d.queue.length) +
         btn(
           t && !d.paused ? "pause" : "resume",
           t && !d.paused ? "pause" : "play",
           "",
           "primary big",
           "เล่นหรือพัก",
+          !t && (!d.queue.length || !d.count),
         ) +
-        btn("skip", "skip-forward", "", "ghost", "ข้ามเพลง") +
+        btn("skip", "skip-forward", "", "ghost", "ข้ามเพลง", !t) +
         '</div><div class="volume">' +
         icon("volume-2") +
         '<input aria-label="ระดับเสียง" type="range" data-setting="volume" style="--v:' +
@@ -320,7 +381,7 @@ function player() {
     '<small id="countdown"></small></section>' +
     '<section class="sheet">' +
     (a
-      ? '<form novalidate><input required name="input" placeholder="วางลิงก์ YouTube เพื่อขอเพลง" aria-label="ลิงก์ YouTube" aria-describedby="input-error"><button class="primary">เพิ่มเพลง</button><small class="fielderror" id="input-error" hidden></small></form>'
+      ? '<form novalidate><input required name="input" placeholder="วางลิงก์ YouTube เพื่อขอเพลง" aria-label="ลิงก์ YouTube" aria-describedby="input-error"><button class="primary" data-add>เพิ่มเพลง</button><small class="fielderror" id="input-error" hidden></small></form>'
       : "<p>ห้องนี้ปิดการควบคุมเพลงชั่วคราว</p>") +
     '<div class="qhead"><h2>คิวถัดไป</h2><span class="badge">' +
     d.queue.length +
@@ -359,7 +420,7 @@ function player() {
         '</div><div class="line tools">' +
         btn("shuffle", "shuffle", "", "ghost", "สุ่มคิว") +
         btn("library", "library", "", "ghost", "เพลย์ลิสต์") +
-        (d.queue.length ? btn("clear", "list-x", "", "ghost", "ล้างคิว") : "") +
+        (d.queue.length ? btn("clear", "list-x", "ล้างคิว", "ghost", "ล้างคิว") : "") +
         "</div></div>"
       : "") +
     '<div class="list">' +
@@ -375,6 +436,15 @@ function player() {
 }
 const when = (ts) =>
   new Date(ts).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" });
+function adminStatus() {
+ const h=d.stats?.health;
+ const issues=(d.events||[]).filter(e=>/เปิดไม่ได้|เชื่อมต่อ.*ไม่ได้|เสียงหลุด|หมดเวลา|YouTube ขอ/.test(e.action)).slice(0,3);
+ return '<section class="system-health"><h3>สถานะการเชื่อมต่อ</h3><div class="health-grid">' +
+ (h ? [["Discord",h.discord],["เว็บ relay",h.relay],["ฐานข้อมูล",h.database]].map(([label,ok])=>
+ '<div class="health-item ' + (ok ? 'ok' : 'bad') + '">' + icon(ok ? 'circle-check' : 'circle-alert') + '<span>' + label + '<small>' + (ok ? 'พร้อมใช้งาน' : 'ตรวจพบปัญหา') + '</small></span></div>').join('') : '<p>กำลังตรวจสถานะระบบ</p>') +
+ '</div>' + (h?.sourceWaitMs > 0 ? '<p>พักคำขอ YouTube อีก ' + fmt(h.sourceWaitMs/1000) + '</p>' : '') +
+ '<h3>ปัญหาล่าสุดของห้องนี้</h3>' + (issues.length ? issues.map(e=>'<p class="recent-issue"><small>' + esc(when(e.time)) + '</small> ' + esc(e.action) + '</p>').join('') : '<p class="muted">ไม่มีข้อผิดพลาดในประวัติที่แสดง</p>') + '</section>';
+}
 function other() {
   // guests have no top navigation, so they keep a way back
   const back = d.admin ? "" : btn("page:player", "arrow-left", "กลับ", "ghost");
@@ -409,18 +479,12 @@ function other() {
         .join("") || '<p class="muted">ยังไม่มีกิจกรรม</p>')
     );
   return (
-    '<div class="pagehead"><h2>จัดการระบบ</h2></div><div class="stats">' +
+    '<div class="pagehead"><h2>จัดการระบบ</h2></div>' + adminStatus() + '<h3 class="sect">ทรัพยากรระบบ</h3><div class="stats">' +
     [
       [d.rooms.length, "เซิร์ฟเวอร์"],
       [d.stats.memory + " MB", "RAM ของบอต"],
       [d.stats.uptime + " นาที", "เวลาทำงาน"],
       [d.stats.cores, "เธรด CPU"],
-      ...(d.stats.health ? [
-        [d.stats.health.discord ? "เชื่อมต่อ" : "ขาดการเชื่อมต่อ", "Discord"],
-        [d.stats.health.relay ? "เชื่อมต่อ" : "ขาดการเชื่อมต่อ", "เว็บ relay"],
-        [d.stats.health.database ? "พร้อม" : "ผิดพลาด", "ฐานข้อมูล"],
-        [Math.ceil(d.stats.health.sourceWaitMs / 1000) + " วินาที", "พักคำขอ YouTube"],
-      ] : []),
     ]
       .map(
         ([n, l]) =>
@@ -537,7 +601,7 @@ function draw() {
     (page === "player"
       ? player()
       : '<section class="sheet">' + other() + "</section>") +
-    "</main>";
+    "</main>" + miniPlayer();
   const input = root.querySelector("input[name=input]");
   if (input && old) {
     input.value = old.value;
@@ -552,6 +616,8 @@ function draw() {
   guide.restore(gs);
   wow.after(fx, page);
   clock();
+  miniVisibility();
+  root.querySelectorAll("[data-add]").forEach(b => {b.disabled = sending; b.textContent = sending ? "กำลังส่ง…" : "เพิ่มเพลง";});
 }
 // m:ss, or h:mm:ss from one hour up
 function fmt(seconds) {
@@ -570,7 +636,7 @@ function timed(t) {
 function played() {
   if (!d.current) return 0;
   const base = d.elapsedMs ?? d.elapsed * 1000,
-    ms = base + (d.paused ? 0 : Math.max(0, Date.now() - stamp)),
+    ms = base + (d.paused || d.playbackState === "buffering" ? 0 : Math.max(0, Date.now() - stamp)),
     s = ms / 1000;
   return timed(d.current) ? Math.min(s, d.current.duration) : s;
 }
@@ -599,6 +665,10 @@ function progress() {
     frame = requestAnimationFrame(progress);
 }
 function clock() {
+  const notice = document.querySelector("#playback-notice");
+  if(notice) notice.innerHTML = noticeText();
+  const miniTime = document.querySelector("#mini-time");
+  if(miniTime) miniTime.textContent = fmt(played());
   cancelAnimationFrame(frame);
   progress();
   if (d.empty && document.querySelector("#countdown"))
