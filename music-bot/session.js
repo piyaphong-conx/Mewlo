@@ -175,7 +175,7 @@ class Session {
         ...this.s.history,
       ].slice(0, 80);
     const repeat =
-      ok && t.url !== "!tone" && !t.skipped && this.s.queue.length < 500;
+      ok && t.url !== "!tone" && !t.skipped;
     const copy = () => ({
       ...plain(t),
       key: randomUUID(),
@@ -458,7 +458,6 @@ class Session {
       const url = cmd === "tone" ? "!tone" : parse(String(arg));
       if (!url || (cmd === "play" && url === "!tone"))
         return "ลิงก์ YouTube ไม่ถูกต้อง";
-      if (q.length >= 500) return "คิวเต็มแล้ว";
       const item = {
         key: randomUUID(),
         url,

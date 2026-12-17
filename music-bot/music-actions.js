@@ -43,8 +43,8 @@ function preview(j, page = 0) {
         " รายการ" +
         (j.failed
           ? " • อ่านได้ไม่ครบ"
-          : j.read === 500
-            ? " • จำกัด 500 รายการ"
+          : j.limit === 25
+            ? " • Mix สูงสุด 25 เพลง"
             : ""),
       ...labels,
     ].join("\n"),

@@ -20,6 +20,9 @@ const items = Array.from({ length: 502 }, (_, i) => ({
 test("canonical playlist URLs, Mix seed and selection", () => {
   const mix = pl.source(items[0].url + "&list=RDvg0ihcNtc1s&index=3");
   assert.equal(mix.single, items[0].url);
+  assert.equal(mix.limit,25);
+  assert.equal(pl.source("https://www.youtube.com/playlist?list=PLabc").limit,null);
+  assert.equal(pl.choose(Array.from({length:1500},(_,i)=>i),"1000-1002").length,3);
   assert.equal(
     pl.source("https://music.youtube.com/playlist?list=PLabc").id,
     "PLabc",
@@ -28,17 +31,17 @@ test("canonical playlist URLs, Mix seed and selection", () => {
   assert.deepEqual(pl.choose(items, "1,3-4"), [items[0], items[2], items[3]]);
   assert.deepEqual(pl.choose(items, "4-1"), []);
 });
-test("500 songs, dedup, pagination, recovery and server-bound playlists", () => {
+test("full playlist beyond 500, dedup, pagination, recovery and server-bound playlists", () => {
   const { create, r } = setup();
   pl.enqueue(r, user, [items[0], ...items]);
-  assert.equal(r.s.queue.length, 500);
+  assert.equal(r.s.queue.length, 502);
   assert.equal(r.s.queue[499].url, items[499].url);
   assert.match(list(r.s.queue, null, 20), /500\./);
   r.act(user, "saveplaylist", "ชุด A");
   const saved = create("a");
   saved.act(user, "clear");
   saved.act(user, "loadplaylist", "ชุด A");
-  assert.equal(saved.s.queue.length, 500);
+  assert.equal(saved.s.queue.length, 502);
   assert.deepEqual(pl.library(create("b"), user, "names"), []);
 });
 test("confirmation bound to identity and queue snapshot, single use", () => {

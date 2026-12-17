@@ -1207,8 +1207,8 @@ async function playlist(input) {
           " รายการ" +
           (j.failed
             ? " • อ่านได้ไม่ครบ"
-            : j.read === 500
-              ? " • จำกัด 500 รายการ"
+            : j.limit === 25
+              ? " • Mix สูงสุด 25 เพลง"
               : "") +
           '</small><div class="choices">' +
           j.items

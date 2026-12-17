@@ -5,7 +5,7 @@ const { createInterface } = require("node:readline");
 const { escapeMarkdown } = require("discord.js");
 const { parse } = require("./audio");
 const dur = require("./duration");
-const LIMIT = 500;
+const MIX_LIMIT = 25;
 const jobs = new Map();
 let active = 0;
 function source(input) {
@@ -37,6 +37,7 @@ function source(input) {
       id,
       single,
       mix,
+      limit: mix ? MIX_LIMIT : null,
       url:
         mix && seed
           ? seed + "&list=" + id
@@ -60,12 +61,13 @@ function start(r, user, input) {
     owner: user.id,
     name: src.mix ? "YouTube Mix" : "YouTube Playlist",
     single: src.single,
+    limit: src.limit,
     items: [],
     read: 0,
     done: false,
   };
   jobs.set(job.id, job);
-  setTimeout(() => jobs.delete(job.id), 600000).unref();
+
   const { DISCORD_TOKEN, RELAY_SECRET, ...env } = process.env;
   const child = spawn(
     "python",
@@ -75,8 +77,7 @@ function start(r, user, input) {
       "--ignore-config",
       "--flat-playlist",
       "--lazy-playlist",
-      "--playlist-end",
-      "500",
+      ...(src.mix ? ["--playlist-end", String(MIX_LIMIT)] : []),
       "--dump-json",
       "--quiet",
       "--no-warnings",
@@ -104,7 +105,8 @@ function start(r, user, input) {
   createInterface({ input: child.stdout }).on("line", (line) => {
     try {
       const x = JSON.parse(line);
-      if (job.read >= LIMIT) return;
+      timeout.refresh();
+      if (src.mix && job.read >= MIX_LIMIT) return;
       job.read++;
       if (x.playlist_title) job.name = String(x.playlist_title).slice(0, 110);
       if (
@@ -135,6 +137,7 @@ function start(r, user, input) {
     clearTimeout(timeout);
     active--;
     job.done = true;
+    setTimeout(() => jobs.delete(job.id), 600000).unref();
     job.failed = !!job.failed || code !== 0 || !job.items.length;
     if (!cancelled && job.failed) {
       const detail = {job: job.id, code, timedOut, read: job.read, stderr: stderr.replace(/https?:\/\/[^\s]+/g, "[url]")};
@@ -160,7 +163,7 @@ function choose(items, selection) {
   if (selection === "all" || selection === "random") return items;
   const wanted = new Set();
   for (const part of String(selection).split(",")) {
-    const m = /^(\d{1,3})(?:-(\d{1,3}))?$/.exec(part.trim());
+    const m = /^(\d{1,9})(?:-(\d{1,9}))?$/.exec(part.trim());
     if (!m) return [];
     const first = +m[1],
       last = +(m[2] || m[1]);
@@ -180,8 +183,7 @@ function enqueue(r, user, items, random = false) {
     }
   const unique = fresh.length;
   if (random) fresh = shuffle(fresh).slice(0, 10);
-  const size = fresh.length;
-  fresh = fresh.slice(0, Math.max(0, LIMIT - s.queue.length));
+
   for (const { title, url, duration } of fresh) {
     const item = {
       title,
@@ -201,9 +203,7 @@ function enqueue(r, user, items, random = false) {
     "เพิ่ม " +
     fresh.length +
     " เพลง • ซ้ำ " +
-    (items.length - unique) +
-    " • เกินคิว " +
-    (size - fresh.length);
+    (items.length - unique);
   if (fresh.length) {
     r.order();
     r.save(msg, user.by);
@@ -279,5 +279,5 @@ module.exports = {
   enqueue,
   commit,
   library,
-  LIMIT,
+  MIX_LIMIT,
 };

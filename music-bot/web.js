@@ -100,7 +100,7 @@ function webServer(rooms, admin, port, origin, health) {
         cmd === "preview" ? pl.start(r, user, arg) : pl.find(r, user, arg);
       if (!job || job.error)
         return res.json({ error: job?.error || "ตัวอย่างหมดอายุ" });
-      const { id, name, done, items, read, failed, single } = job;
+      const { id, name, done, items, read, failed, single, limit } = job;
       return res.json({
         id,
         name,
@@ -108,6 +108,7 @@ function webServer(rooms, admin, port, origin, health) {
         read,
         failed,
         single,
+        limit,
         items: done ? items : [],
       });
     }
