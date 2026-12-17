@@ -190,11 +190,19 @@ class Session {
       this.jump = null;
       if (i > 0) this.s.queue.unshift(...this.s.queue.splice(i, 1));
     }
-    if (t.sourceBlocked) this.s.queue.unshift({...plain(t), offset: 0});
+    if (t.sourceBlocked) {
+      this.s.queue.unshift({...plain(t), offset: 0});
+    } else if (!ok && !t.r.playbackDuration && !t.skipped && t.url !== "!tone" && !t.startRetry) {
+      this.s.queue.unshift({...plain(t), startRetry: 1});
+      this.retryAt = Date.now() + 3000;
+      this.save("เปิดเพลงไม่สำเร็จ • ลองเพลงเดิมอีกครั้งใน 3 วินาที");
+    }
     this.save((ok ? "จบเพลง " : "เปิดไม่ได้ ") + t.title);
     this.next();
   }
   leave(keep = true, reason = "") {
+    clearTimeout(this.nextTimer);
+    this.retryAt = 0;
     this.cancelMonitor?.();
     this.cancelMonitor = null;
     this.recovering = false;
@@ -253,8 +261,21 @@ class Session {
     }
     this.next();
   }
+  scheduleNext(delay) {
+    clearTimeout(this.nextTimer);
+    this.nextTimer = setTimeout(() => {
+      this.nextTimer = null;
+      this.retryAt = 0;
+      this.next();
+    }, delay);
+    this.nextTimer.unref?.();
+  }
   async next(joinOnly = false) {
-    if (!joinOnly && this.sourceBlockedUntil > Date.now()) return;
+    const wait = Math.max(this.sourceBlockedUntil || 0, this.retryAt || 0) - Date.now();
+    if (!joinOnly && wait > 0) {
+      this.scheduleNext(wait);
+      return;
+    }
     if (
       this.s.disabled ||
       this.current ||

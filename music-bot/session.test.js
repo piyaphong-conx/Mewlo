@@ -326,3 +326,34 @@ test("YouTube rate limit keeps failed song and stops draining the queue", async 
   assert.deepEqual(r.s.queue.map(t=>t.key),["blocked","next"]);
   assert.equal(db.prepare("SELECT count(*) AS n FROM usage_log WHERE kind='playback_end'").get().n,1);
 });
+test("startup failure retries once without submitting a second link", t => {
+  t.mock.timers.enable({apis:["setTimeout","Date"]});
+  const {r}=fixture();
+  const track={key:"first",title:"first",url:"https://www.youtube.com/watch?v=-6Lha6nNXPQ"};
+  r.current={...track,r:{playbackDuration:0},failed:true,close(){}};
+  r.finish();
+  assert.equal(r.s.queue.length,1);
+  assert.equal(r.s.queue[0].startRetry,1);
+  let resumed=0;
+  r.next=()=>resumed++;
+  t.mock.timers.tick(3000);
+  assert.equal(resumed,1);
+  const retry=r.s.queue.shift();
+  r.current={...retry,r:{playbackDuration:0},failed:true,close(){}};
+  r.finish();
+  assert.equal(r.s.queue.length,0);
+});
+test("source cooldown schedules continuation and leave cancels it", t => {
+  t.mock.timers.enable({apis:["setTimeout","Date"]});
+  const {r}=fixture();
+  r.sourceBlockedUntil=Date.now()+300000;
+  r.next();
+  let resumed=0;
+  r.next=()=>resumed++;
+  t.mock.timers.tick(300000);
+  assert.equal(resumed,1);
+  r.scheduleNext(1000);
+  r.leave();
+  t.mock.timers.tick(1000);
+  assert.equal(resumed,1);
+});
