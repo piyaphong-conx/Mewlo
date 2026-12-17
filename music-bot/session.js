@@ -165,6 +165,7 @@ class Session {
     this.current = null;
     clearTimeout(this.loading);
     this.retire(t);
+    this.audit("playback_end", {...plain(t), failed: !!t.failed, skipped: !!t.skipped, playedMs: t.r.playbackDuration || 0});
     this.s.last = t.owner;
     const ok = t.r.playbackDuration && !t.failed;
     if (ok)
@@ -189,6 +190,7 @@ class Session {
       this.jump = null;
       if (i > 0) this.s.queue.unshift(...this.s.queue.splice(i, 1));
     }
+    if (t.sourceBlocked) this.s.queue.unshift({...plain(t), offset: 0});
     this.save((ok ? "จบเพลง " : "เปิดไม่ได้ ") + t.title);
     this.next();
   }
@@ -252,6 +254,7 @@ class Session {
     this.next();
   }
   async next(joinOnly = false) {
+    if (!joinOnly && this.sourceBlockedUntil > Date.now()) return;
     if (
       this.s.disabled ||
       this.current ||
@@ -284,6 +287,11 @@ class Session {
     const t = this.s.queue.shift();
     this.current = Object.assign(t, audio(t.url, t.offset || 0, detail => {
       t.failed = true;
+      if (/confirm.*not a bot|HTTP Error 429|Too Many Requests/i.test(detail.stderr || "")) {
+        this.sourceBlockedUntil = Date.now() + 300000;
+        t.sourceBlocked = true;
+        this.save("YouTube ขอการยืนยันหรือจำกัดคำขอ • พักคิว 5 นาทีและเก็บเพลงไว้");
+      }
       this.audit("audio_error", {track: plain(t), ...detail});
       console.error(JSON.stringify({event: "audio_error", room: this.id, track: t.key, ...detail}));
     }));

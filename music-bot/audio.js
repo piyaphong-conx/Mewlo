@@ -70,10 +70,20 @@ function audio(url, offset = 0, report = () => {}) {
   let cancelled = false;
   for (const [name, p] of [["ffmpeg", ff], ["yt-dlp", yt]].filter(([, p]) => p)) {
     let stderr = "";
-    p.stderr.on("data", chunk => { stderr = (stderr + chunk.toString()).slice(-8192); });
-    p.on("close", (code, signal) => {
-      if (!cancelled && code !== 0) report({process: name, code, signal,
+    let reported = false;
+    const failure = (code, signal) => {
+      if (cancelled || reported) return;
+      reported = true;
+      report({process: name, code, signal,
         stderr: stderr.replace(/https?:\/\/[^\s]+/g, "[url]").slice(-4096)});
+    };
+    p.stderr.on("data", chunk => {
+      stderr = (stderr + chunk.toString()).slice(-8192);
+      // Report before FFmpeg EOF triggers resource cleanup and suppresses close.
+      if (name === "yt-dlp" && /ERROR:/.test(stderr)) failure(null, null);
+    });
+    p.on("close", (code, signal) => {
+      if (code !== 0) failure(code, signal);
     });
     p.on("error", (e) => {
       console.error(e.message);
@@ -95,7 +105,7 @@ function audio(url, offset = 0, report = () => {}) {
 }
 async function probe(url) {
   if (!url) throw Error("invalid URL");
-  const { r, close } = audio(url);
+  const { r, close } = audio(url, 0, detail => console.error(JSON.stringify(detail)));
   const decoder = new (require("opusscript"))(48000, 2, 2049);
   let n = 0,
     peak = 0;

@@ -314,3 +314,15 @@ test("play now starts the chosen song when nothing is playing, and /playnow uses
   assert.equal(r.s.queue[0].key, "c");
   assert.equal(r.discord(m, "playnow", "9"), "ตรวจเลขลำดับจาก /queue");
 });
+test("YouTube rate limit keeps failed song and stops draining the queue", async () => {
+  const {r,db}=fixture();
+  r.s.queue=[{key:"next",title:"next",url:"!tone"}];
+  r.current={key:"blocked",title:"blocked",url:"!tone",failed:true,sourceBlocked:true,
+    r:{playbackDuration:0},close(){}};
+  r.sourceBlockedUntil=Date.now()+300000;
+  r.finish();
+  await r.next();
+  assert.equal(r.current,null);
+  assert.deepEqual(r.s.queue.map(t=>t.key),["blocked","next"]);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM usage_log WHERE kind='playback_end'").get().n,1);
+});
