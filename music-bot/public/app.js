@@ -381,7 +381,7 @@ function player() {
     '<small id="countdown"></small></section>' +
     '<section class="sheet">' +
     (a
-      ? '<form novalidate><input required name="input" placeholder="วางลิงก์ YouTube เพื่อขอเพลง" aria-label="ลิงก์ YouTube" aria-describedby="input-error"><button class="primary" data-add>เพิ่มเพลง</button><small class="fielderror" id="input-error" hidden></small></form>'
+      ? '<form class="song-request" novalidate><label class="sr" for="song-link">ลิงก์ YouTube</label><span class="request-icon" aria-hidden="true">' + icon("link-2") + '</span><input id="song-link" required name="input" placeholder="วางลิงก์ YouTube" aria-label="ลิงก์ YouTube" aria-describedby="input-error"><button class="primary" data-add>เพิ่มเพลง</button><small class="fielderror" id="input-error" hidden></small></form>'
       : "<p>ห้องนี้ปิดการควบคุมเพลงชั่วคราว</p>") +
     '<div class="qhead"><h2>คิวถัดไป</h2><span class="badge">' +
     d.queue.length +
