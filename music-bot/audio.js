@@ -25,7 +25,7 @@ function parse(s) {
   if (/^[a-zA-Z0-9_-]{11}$/.test(id || ""))
     return "https://www.youtube.com/watch?v=" + id;
 }
-function audio(url, offset = 0) {
+function audio(url, offset = 0, report = () => {}) {
   const { DISCORD_TOKEN, RELAY_SECRET, ...safeEnv } = process.env;
   const tone = url === "!tone";
   const child = (cmd, args, opts = {}) =>
@@ -67,8 +67,14 @@ function audio(url, offset = 0) {
       );
   ff.stdin.on("error", () => {});
   yt?.stdout.pipe(ff.stdin);
-  for (const p of [ff, yt].filter(Boolean)) {
-    p.stderr.resume();
+  let cancelled = false;
+  for (const [name, p] of [["ffmpeg", ff], ["yt-dlp", yt]].filter(([, p]) => p)) {
+    let stderr = "";
+    p.stderr.on("data", chunk => { stderr = (stderr + chunk.toString()).slice(-8192); });
+    p.on("close", (code, signal) => {
+      if (!cancelled && code !== 0) report({process: name, code, signal,
+        stderr: stderr.replace(/https?:\/\/[^\s]+/g, "[url]").slice(-4096)});
+    });
     p.on("error", (e) => {
       console.error(e.message);
       ff.kill();
@@ -80,6 +86,7 @@ function audio(url, offset = 0) {
     inputType: v.StreamType.Raw,
   });
   const close = () => {
+    cancelled = true;
     ff.kill();
     yt?.kill();
   };

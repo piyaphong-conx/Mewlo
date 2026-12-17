@@ -41,6 +41,8 @@ class Session {
     this.db = db;
     this.changed = changed;
     this.id = room.guild.id;
+    db.exec("CREATE TABLE IF NOT EXISTS usage_log(id INTEGER PRIMARY KEY, time INTEGER NOT NULL, room TEXT NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL); CREATE INDEX IF NOT EXISTS usage_time ON usage_log(time)");
+    db.prepare("DELETE FROM usage_log WHERE time < ?").run(Date.now() - 365 * 86400000);
     const row = db.prepare("SELECT state FROM rooms WHERE id=?").get(this.id);
     // reuse lengths already stored in this room (for re-queueing from history)
     try {
@@ -73,6 +75,7 @@ class Session {
     });
     this.p.on("error", (e) => {
       if (this.current) this.current.failed = true;
+      this.audit("player_error", {message: e.message, code: e.code});
       log(e);
     });
     this.p.on("idle", () => this.finish());
@@ -108,7 +111,12 @@ class Session {
       return changed;
     });
   }
+  audit(kind, detail) {
+    this.db.prepare("INSERT INTO usage_log(time,room,kind,detail) VALUES(?,?,?,?)")
+      .run(Date.now(), this.id, kind, JSON.stringify(detail));
+  }
   save(action, by = "ระบบ") {
+    if (action) this.audit("action", {action, by});
     if (action)
       this.s.events = [
         { action, by, time: Date.now() },
@@ -274,7 +282,11 @@ class Session {
     if (this.conn.state.status !== "ready" || !this.conn.state.subscription)
       return;
     const t = this.s.queue.shift();
-    this.current = Object.assign(t, audio(t.url, t.offset || 0));
+    this.current = Object.assign(t, audio(t.url, t.offset || 0, detail => {
+      t.failed = true;
+      this.audit("audio_error", {track: plain(t), ...detail});
+      console.error(JSON.stringify({event: "audio_error", room: this.id, track: t.key, ...detail}));
+    }));
     this.manual = false;
     t.r.volume.setVolume(this.s.volume / 100);
     this.p.play(t.r);
@@ -284,7 +296,13 @@ class Session {
   }
   armLoading() {
     clearTimeout(this.loading);
-    this.loading = setTimeout(() => this.p.stop(true), 45000);
+    this.loading = setTimeout(() => {
+      if (this.current) {
+        this.current.failed = true;
+        this.audit("startup_timeout", {track: plain(this.current), timeoutMs: 45000});
+      }
+      this.p.stop(true);
+    }, 45000);
   }
   discord(member, cmd, arg, key) {
     if (cmd === "help")
