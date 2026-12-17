@@ -330,7 +330,7 @@
     return (
       '<div class="guide">' +
       head +
-      '<form class="gsearch" role="search" novalidate>' +
+      '<form class="gsearch field-composer" role="search" novalidate>' +
       icon("search") +
       '<input type="text" name="q" inputmode="search" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="ค้นหาคำสั่ง เช่น play, คิว, เสียง" aria-label="ค้นหาคำสั่ง" value="' +
       esc(query) +

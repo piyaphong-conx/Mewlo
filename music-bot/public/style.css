@@ -1943,18 +1943,40 @@ button:disabled{cursor:not-allowed;opacity:.4;box-shadow:none}
  body.show-mini #toast{bottom:calc(95px + var(--mini-offset,0px))}
 }
 
-/* One focus boundary for the song request composer. */
-.sheet form.song-request{display:flex;align-items:center;gap:8px;padding:7px;margin-bottom:20px;background:var(--surface);border:1px solid var(--line);border-radius:16px;transition:border-color .18s,box-shadow .18s}
-.sheet form.song-request:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
-.song-request .request-icon{display:flex;align-items:center;justify-content:center;color:var(--ink-2);width:32px;flex:0 0 32px}
-.song-request .request-icon svg{width:19px;height:19px}
-.sheet .song-request input{flex:1;min-width:0;padding:10px 0;background:transparent;border:0;border-radius:0;box-shadow:none;outline:none}
-.sheet .song-request input:focus-visible{outline:none;box-shadow:none}
-.sheet form.song-request button{flex:0 0 auto;min-height:44px;padding:10px 18px;border-radius:11px;box-shadow:none}
-.sheet form.song-request.invalid{border-color:var(--danger);box-shadow:0 0 0 3px var(--danger-soft)}
+/* Shared field and action language across Mewlo. */
+:root{--control-radius:16px;--action-radius:11px;--control-height:44px}
+button{min-height:var(--control-height);border-radius:var(--action-radius)}
+input:where(:not([type=range]):not([type=checkbox]):not([type=radio])){
+ background:var(--surface);border:1px solid var(--line);border-radius:var(--control-radius);min-height:var(--control-height);
+ transition:border-color .18s,box-shadow .18s;
+}
+input:where(:not([type=range]):not([type=checkbox]):not([type=radio])):focus-visible{
+ outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);
+}
+.sheet form.field-composer,.welcome form.field-composer{
+ display:flex;align-items:center;gap:8px;padding:7px;background:var(--surface);border:1px solid var(--line);
+ border-radius:var(--control-radius);transition:border-color .18s,box-shadow .18s;
+}
+form.field-composer:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+form.field-composer input,form.field-composer input:focus-visible{
+ flex:1;min-width:0;padding:10px 0;background:transparent;border:0;border-radius:0;box-shadow:none;outline:none;
+}
+form.field-composer button{flex:0 0 auto;min-height:var(--control-height);padding:10px 18px;border-radius:var(--action-radius);box-shadow:none}
+form.field-composer button:focus-visible{outline:none}
+.field-composer .request-icon,.field-composer .field-icon,.field-composer>svg{
+ display:flex;align-items:center;justify-content:center;color:var(--ink-2);width:32px;flex:0 0 32px;
+}
+.field-composer .request-icon svg,.field-composer .field-icon svg,.field-composer>svg{width:19px;height:19px}
+.sheet form.field-composer.invalid,.welcome form.field-composer.invalid{border-color:var(--danger);box-shadow:0 0 0 3px var(--danger-soft)}
+.sheet .gsearch.field-composer{margin-bottom:10px}
+.field-composer button.icon{width:44px;padding:0}
+#ask input,#modal input:not([type=checkbox]){min-height:var(--control-height);padding:10px 14px;border:1px solid var(--line);border-radius:var(--control-radius);background:var(--surface)}
+#ask input:focus-visible,#modal input:not([type=checkbox]):focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.ddbtn{min-height:var(--control-height);border-radius:var(--action-radius);border:1px solid var(--line)}
+.ddbtn:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 @media(max-width:380px){
- .sheet form.song-request{gap:5px;padding:6px}
- .song-request .request-icon{width:24px;flex-basis:24px}
- .sheet form.song-request button{padding:10px 12px}
- .sheet .song-request input{font-size:14px}
+ .sheet form.field-composer,.welcome form.field-composer{gap:5px;padding:6px}
+ .field-composer .request-icon,.field-composer .field-icon{width:24px;flex-basis:24px}
+ form.field-composer button{padding:10px 12px}
+ form.field-composer input{font-size:14px}
 }

@@ -7,7 +7,8 @@
     "test": "node --test",
     "start": "node --env-file=.env bot.js",
     "probe": "node bot.js !tone",
-    "smoke": "node smoke.cjs"
+    "smoke": "node smoke.cjs",
+    "test:ui-fields": "node ui-fields.cjs"
   },
   "keywords": [],
   "author": "",

@@ -1,0 +1,34 @@
+const {chromium}=require("playwright-core"),assert=require("node:assert/strict");
+const {webServer}=require("./web");
+require("node:fs").mkdirSync("data/shots",{recursive:true});
+const web=webServer(new Map(),true,3890,"http://127.0.0.1:3890");
+(async()=>{const b=await chromium.launch({channel:"chrome",headless:true});
+try{for(const width of [320,390,1366])for(const theme of ["light","dark"]){
+ const p=await b.newPage({viewport:{width,height:844}});p.setDefaultTimeout(8000);
+ const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.addInitScript(t=>localStorage.theme=t,theme);
+ let joined=false;
+ const state={room:"1",name:"Mewlo",voice:"คุยลับ",voiceId:"1",count:1,connected:false,paused:false,admin:true,user:"UI Test",guest:true,volume:80,mode:"fifo",loop:"off",current:null,queue:[],history:[],events:[],playlists:[],rooms:[{id:"1",name:"Mewlo"}],channels:[{id:"1",name:"คุยลับ"}],stats:{memory:50,uptime:5,cores:1},discordUrl:"https://discord.com/channels/1/1"};
+ await p.route("**/api",r=>{if(r.request().postDataJSON()?.cmd==="join")joined=true;return r.fulfill({json:joined?state:{join:true,name:"Mewlo"}})});
+ await p.goto("http://127.0.0.1:3890");await p.waitForSelector(".welcome input");
+ const check=async selector=>{await p.locator(selector).focus();assert.equal(await p.locator(selector).evaluate(e=>getComputedStyle(e).outlineStyle),"none");
+ if(selector.includes("welcome")||selector.includes("gsearch")||selector==="#song-link") {
+  assert.deepEqual(await p.locator(selector).evaluate(e=>({border:getComputedStyle(e).borderTopWidth,shadow:getComputedStyle(e).boxShadow})),{border:"0px",shadow:"none"});
+ }};
+ await check(".welcome input");await p.waitForTimeout(600);
+ await p.locator(".welcome").screenshot({path:"data/shots/consistent-welcome-"+width+"-"+theme+".png"});
+ await p.fill(".welcome input","UI Test");await p.click(".welcome button");
+ await p.waitForSelector(".song-request");await check("#song-link");
+ await p.click('[data-do="page:guide"]');await p.waitForSelector(".gsearch input");await check(".gsearch input");
+ await p.locator(".gsearch").screenshot({path:"data/shots/consistent-search-"+width+"-"+theme+".png"});
+ await p.click('[data-do="page:player"]');await p.click('[data-do="library"]');
+ await check("#modal input");await p.locator("#modal").screenshot({path:"data/shots/consistent-library-"+width+"-"+theme+".png"});
+ await p.click('#modal [data-do="close"]');
+ await p.evaluate(()=>{void ui.prompt("ตั้งชื่อเพลย์ลิสต์")});
+ await p.waitForSelector("#ask[open] input");await check("#ask input");
+ await p.locator("#ask").screenshot({path:"data/shots/consistent-prompt-"+width+"-"+theme+".png"});
+ await p.click('#ask [data-ask="cancel"]');
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert.deepEqual(errors,[]);
+ await p.close();console.log("PASS all fields",width,theme);
+}}finally{await b.close();web.server.close()}})().catch(e=>{console.error(e.message);process.exit(1)});

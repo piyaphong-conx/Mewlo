@@ -381,7 +381,7 @@ function player() {
     '<small id="countdown"></small></section>' +
     '<section class="sheet">' +
     (a
-      ? '<form class="song-request" novalidate><label class="sr" for="song-link">ลิงก์ YouTube</label><span class="request-icon" aria-hidden="true">' + icon("link-2") + '</span><input id="song-link" required name="input" placeholder="วางลิงก์ YouTube" aria-label="ลิงก์ YouTube" aria-describedby="input-error"><button class="primary" data-add>เพิ่มเพลง</button><small class="fielderror" id="input-error" hidden></small></form>'
+      ? '<form class="song-request field-composer" novalidate><label class="sr" for="song-link">ลิงก์ YouTube</label><span class="request-icon" aria-hidden="true">' + icon("link-2") + '</span><input id="song-link" required name="input" placeholder="วางลิงก์ YouTube" aria-label="ลิงก์ YouTube" aria-describedby="input-error"><button class="primary" data-add>เพิ่มเพลง</button><small class="fielderror" id="input-error" hidden></small></form>'
       : "<p>ห้องนี้ปิดการควบคุมเพลงชั่วคราว</p>") +
     '<div class="qhead"><h2>คิวถัดไป</h2><span class="badge">' +
     d.queue.length +
@@ -695,7 +695,8 @@ async function sync() {
         root.innerHTML =
           '<div class="welcome"><img src="/sakura.webp" alt="Mewlo • Cyber Cat"><h2>เข้าห้อง ' +
           esc(r.name) +
-          '</h2><p>ตั้งชื่อเล่นเพื่อขอเพลง</p><form novalidate><input required maxlength="24" name="input" placeholder="ชื่อเล่นของคุณ" aria-label="ชื่อเล่น" aria-describedby="input-error"><button class="primary">เข้าห้อง</button><small class="fielderror" id="input-error" hidden></small></form></div>';
+          '</h2><p>ตั้งชื่อเล่นเพื่อขอเพลง</p><form class="field-composer" novalidate><span class="field-icon" aria-hidden="true">' + icon('user-round') + '</span><input required maxlength="24" name="input" placeholder="ชื่อเล่นของคุณ" aria-label="ชื่อเล่น" aria-describedby="input-error"><button class="primary">เข้าห้อง</button><small class="fielderror" id="input-error" hidden></small></form></div>';
+      lucide.createIcons();
       return;
     }
     if (!r.room) return;
