@@ -117,7 +117,17 @@ else {
     "CREATE TABLE IF NOT EXISTS rooms(id TEXT PRIMARY KEY,state TEXT NOT NULL)",
   );
   const { webServer } = require("./web");
-  const a = webServer(rooms, true, 3780, "http://127.0.0.1:3780");
+  const health = () => {
+    let database = false;
+    try { database = db.prepare("SELECT 1 AS ok").get().ok === 1; } catch {}
+    return {discord: client.isReady(), relay: !process.env.RELAY_SECRET || !!notifyEdge.isReady?.(),
+      database, sourceWaitMs: require("./source-health").remaining()};
+  };
+  const a = webServer(rooms, true, 3780, "http://127.0.0.1:3780", health);
+  const purge = () => db.prepare("DELETE FROM usage_log WHERE time < ?").run(Date.now() - 365 * 86400000);
+  // Session creates the audit table when Discord rooms initialize.
+  setTimeout(() => { try { purge(); } catch (e) { log(e); } }, 60000).unref();
+  setInterval(() => { try { purge(); } catch (e) { log(e); } }, 86400000).unref();
   const g = webServer(
     rooms,
     false,

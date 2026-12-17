@@ -1,3 +1,4 @@
+const sourceHealth = require("./source-health");
 const pl = require("./playlists");
 const v = require("@discordjs/voice");
 const { randomUUID } = require("node:crypto");
@@ -42,7 +43,7 @@ class Session {
     this.changed = changed;
     this.id = room.guild.id;
     db.exec("CREATE TABLE IF NOT EXISTS usage_log(id INTEGER PRIMARY KEY, time INTEGER NOT NULL, room TEXT NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL); CREATE INDEX IF NOT EXISTS usage_time ON usage_log(time)");
-    db.prepare("DELETE FROM usage_log WHERE time < ?").run(Date.now() - 365 * 86400000);
+
     const row = db.prepare("SELECT state FROM rooms WHERE id=?").get(this.id);
     // reuse lengths already stored in this room (for re-queueing from history)
     try {
@@ -271,7 +272,7 @@ class Session {
     this.nextTimer.unref?.();
   }
   async next(joinOnly = false) {
-    const wait = Math.max(this.sourceBlockedUntil || 0, this.retryAt || 0) - Date.now();
+    const wait = Math.max(Date.now() + sourceHealth.remaining(), this.retryAt || 0) - Date.now();
     if (!joinOnly && wait > 0) {
       this.scheduleNext(wait);
       return;
@@ -308,10 +309,11 @@ class Session {
     const t = this.s.queue.shift();
     this.current = Object.assign(t, audio(t.url, t.offset || 0, detail => {
       t.failed = true;
-      if (/confirm.*not a bot|HTTP Error 429|Too Many Requests/i.test(detail.stderr || "")) {
-        this.sourceBlockedUntil = Date.now() + 300000;
+      if (sourceHealth.limited(detail.stderr)) {
+        const until = sourceHealth.block();
+        this.audit("source_cooldown", {until, shared: true});
         t.sourceBlocked = true;
-        this.save("YouTube ขอการยืนยันหรือจำกัดคำขอ • พักคิว 5 นาทีและเก็บเพลงไว้");
+        this.save("YouTube ขอการยืนยันหรือจำกัดคำขอ • พักคำขอทุกห้องและเก็บเพลงไว้");
       }
       this.audit("audio_error", {track: plain(t), ...detail});
       console.error(JSON.stringify({event: "audio_error", room: this.id, track: t.key, ...detail}));

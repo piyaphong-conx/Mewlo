@@ -77,3 +77,11 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 บันทึกคำสั่ง/กิจกรรม การจบเพลง ระยะเวลาที่เล่น และ stderr เมื่อดึงเสียงไม่สำเร็จ
 ส่งออกด้วย node export-history.cjs โดยไฟล์จะอยู่ที่ data/usage-history.jsonl
 รายการบนหน้าเว็บยังแสดงประวัติล่าสุด 80 เพลงและ 250 เหตุการณ์เพื่อจำกัดขนาดการตอบกลับ
+
+Operations
+- /health on the localhost admin port checks Discord readiness, relay connection and database access. The admin system page displays each component.
+- YouTube cooldown is shared by all rooms, increasing from 5 to 30 minutes on repeated blocks.
+- usage_log retention is 365 days, cleaned once a day while the process runs.
+- ops/backup.py uses SQLite online backup, checks integrity and restores into a temporary database. Local backups in /var/backups/mewlo retain 30 days. These backups share the VPS disk and do not cover loss of the entire VPS.
+- ops/mewlo-backup.timer runs at 03:30 Asia/Bangkok daily, including missed runs after reboot.
+- Export with docker exec max-music-music-1 node export-history.cjs. Output is data/usage-history.jsonl, streamed one row at a time.

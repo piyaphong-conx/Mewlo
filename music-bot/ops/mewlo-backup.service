@@ -1,0 +1,6 @@
+[Unit]
+Description=Mewlo SQLite backup with restore verification
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/max-music-git/music-bot/ops/backup.py
+UMask=0077

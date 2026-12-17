@@ -6,7 +6,7 @@ RUN python3 -m venv /venv && /venv/bin/pip install --no-cache-dir -r requirement
 ENV PATH="/venv/bin:$PATH" NODE_ENV=production
 COPY package*.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
-COPY *.js ./
+COPY *.js *.cjs ./
 COPY public public
 USER node
 CMD ["node","bot.js"]

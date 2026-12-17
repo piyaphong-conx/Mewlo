@@ -4,7 +4,7 @@ const express = require("express"),
   os = require("node:os");
 const { randomUUID } = require("node:crypto");
 const { plain } = require("./session");
-function webServer(rooms, admin, port, origin) {
+function webServer(rooms, admin, port, origin, health) {
   const app = express(),
     streams = new Set(),
     guests = new Map(),
@@ -27,6 +27,10 @@ function webServer(rooms, admin, port, origin) {
     next();
   });
   app.use(express.json({ limit: "4kb" }));
+  if (admin && health) app.get("/health", (req, res) => {
+    const state = health();
+    res.status(state.discord && state.relay && state.database ? 200 : 503).json(state);
+  });
   app.get("/icons.js", (req, res) =>
     res.sendFile(__dirname + "/node_modules/lucide/dist/umd/lucide.min.js"),
   );
@@ -158,6 +162,7 @@ function webServer(rooms, admin, port, origin) {
             link: process.env.GUEST_ORIGIN || "http://127.0.0.1:3781",
             code: s.code,
             stats: {
+              health: health?.(),
               uptime: Math.floor(process.uptime() / 60),
               memory: Math.round(process.memoryUsage().rss / 1048576),
               cores: os.cpus().length,

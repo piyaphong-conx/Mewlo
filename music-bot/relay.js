@@ -76,8 +76,10 @@ function bridge(origin, secret) {
     });
   }
   connect();
-  return () => {
+  const notify = () => {
     if (socket.readyState === 1) socket.send("update");
   };
+  notify.isReady = () => socket?.readyState === WebSocket.OPEN;
+  return notify;
 }
 module.exports = { bridge };

@@ -314,12 +314,13 @@ test("play now starts the chosen song when nothing is playing, and /playnow uses
   assert.equal(r.s.queue[0].key, "c");
   assert.equal(r.discord(m, "playnow", "9"), "ตรวจเลขลำดับจาก /queue");
 });
-test("YouTube rate limit keeps failed song and stops draining the queue", async () => {
+test("YouTube rate limit keeps failed song and stops draining the queue", async t => {
   const {r,db}=fixture();
   r.s.queue=[{key:"next",title:"next",url:"!tone"}];
   r.current={key:"blocked",title:"blocked",url:"!tone",failed:true,sourceBlocked:true,
     r:{playbackDuration:0},close(){}};
-  r.sourceBlockedUntil=Date.now()+300000;
+  const until = Date.now()+300000;
+  t.mock.method(require("./source-health"), "remaining", () => Math.max(0,until-Date.now()));
   r.finish();
   await r.next();
   assert.equal(r.current,null);
@@ -346,7 +347,8 @@ test("startup failure retries once without submitting a second link", t => {
 test("source cooldown schedules continuation and leave cancels it", t => {
   t.mock.timers.enable({apis:["setTimeout","Date"]});
   const {r}=fixture();
-  r.sourceBlockedUntil=Date.now()+300000;
+  const until = Date.now()+300000;
+  t.mock.method(require("./source-health"), "remaining", () => Math.max(0,until-Date.now()));
   r.next();
   let resumed=0;
   r.next=()=>resumed++;

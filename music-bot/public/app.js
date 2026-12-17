@@ -415,6 +415,12 @@ function other() {
       [d.stats.memory + " MB", "RAM ของบอต"],
       [d.stats.uptime + " นาที", "เวลาทำงาน"],
       [d.stats.cores, "เธรด CPU"],
+      ...(d.stats.health ? [
+        [d.stats.health.discord ? "เชื่อมต่อ" : "ขาดการเชื่อมต่อ", "Discord"],
+        [d.stats.health.relay ? "เชื่อมต่อ" : "ขาดการเชื่อมต่อ", "เว็บ relay"],
+        [d.stats.health.database ? "พร้อม" : "ผิดพลาด", "ฐานข้อมูล"],
+        [Math.ceil(d.stats.health.sourceWaitMs / 1000) + " วินาที", "พักคำขอ YouTube"],
+      ] : []),
     ]
       .map(
         ([n, l]) =>

@@ -28,6 +28,7 @@ function parseLine(line) {
 }
 // one yt-dlp process at a time, only for the few tracks that need it
 function run(url) {
+  if (require("./source-health").remaining()) return Promise.resolve(null);
   return new Promise((resolve) => {
     const { DISCORD_TOKEN, RELAY_SECRET, ...env } = process.env;
     let out = "",

@@ -26,7 +26,7 @@ services:
         max-size: 5m
         max-file: "3"
     healthcheck:
-      test: ["CMD","node","-e","fetch('http://127.0.0.1:3780/api',{method:'POST',headers:{origin:'http://127.0.0.1:3780','content-type':'application/json'},body:'{}'}).then(r=>process.exit(r.ok?0:1))"]
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3780/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       start_period: 20s
       timeout: 5s

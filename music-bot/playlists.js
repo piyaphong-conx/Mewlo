@@ -1,3 +1,4 @@
+const sourceHealth = require("./source-health");
 const { randomUUID } = require("node:crypto");
 const { spawn } = require("node:child_process");
 const { createInterface } = require("node:readline");
@@ -44,6 +45,7 @@ function source(input) {
   } catch {}
 }
 function start(r, user, input) {
+  if (sourceHealth.remaining()) return {error: "YouTube จำกัดคำขอ กรุณารอ " + Math.ceil(sourceHealth.remaining()/1000) + " วินาที"};
   const src = source(input);
   if (!src) return { error: "กรุณาใช้ลิงก์ YouTube หรือ YouTube Music ที่มี list=" };
   if (
@@ -87,12 +89,15 @@ function start(r, user, input) {
     {
       windowsHide: true,
       env: { ...env, PYTHONPATH: __dirname + "/vendor" },
-      stdio: ["ignore", "pipe", "ignore"],
+      stdio: ["ignore", "pipe", "pipe"],
     },
   );
   active++;
-  const timeout = setTimeout(() => child.kill(), 60000);
+  let stderr = "", timedOut = false, cancelled = false;
+  child.stderr.on("data", chunk => { stderr = (stderr + chunk.toString()).slice(-4096); });
+  const timeout = setTimeout(() => { timedOut = true; child.kill(); }, 60000);
   job.cancel = () => {
+    cancelled = true;
     if (!job.done) child.kill();
     jobs.delete(job.id);
   };
@@ -131,6 +136,12 @@ function start(r, user, input) {
     active--;
     job.done = true;
     job.failed = !!job.failed || code !== 0 || !job.items.length;
+    if (!cancelled && job.failed) {
+      const detail = {job: job.id, code, timedOut, read: job.read, stderr: stderr.replace(/https?:\/\/[^\s]+/g, "[url]")};
+      r.audit?.("playlist_error", detail);
+      if (sourceHealth.limited(stderr)) sourceHealth.block();
+      console.error(JSON.stringify({event: "playlist_error", room: r.id, ...detail}));
+    }
   });
   return job;
 }

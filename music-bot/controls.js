@@ -167,6 +167,7 @@ function panel(t, paused) {
   return { embeds: [embed], components: [row] };
 }
 async function title(t) {
+  if (require("./source-health").remaining()) return;
   if (t.url === "!tone") return;
   try {
     const r = await fetch(
