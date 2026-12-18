@@ -26,10 +26,10 @@ function parse(s) {
   if (/^[a-zA-Z0-9_-]{11}$/.test(id || ""))
     return "https://www.youtube.com/watch?v=" + id;
 }
-function audio(url, offset = 0, report = () => {}, metadata = () => {}) {
+function audio(url, offset = 0, report = () => {}, metadata = () => {}, media) {
   const { DISCORD_TOKEN, RELAY_SECRET, ...safeEnv } = process.env;
   const tone = url === "!tone";
-  const metaDir = tone ? null : fs.mkdtempSync(path.join(os.tmpdir(), "mewlo-meta-"));
+  const metaDir = tone || media ? null : fs.mkdtempSync(path.join(os.tmpdir(), "mewlo-meta-"));
   const metaFile = metaDir && path.join(metaDir, "metadata.json");
   let readMetadata = false;
   const collectMetadata = () => {
@@ -45,6 +45,7 @@ function audio(url, offset = 0, report = () => {}, metadata = () => {}) {
   const ff = child("ffmpeg", [
     "-v",
     "error",
+    ...(media ? ["-protocol_whitelist","pipe","-format_whitelist","mp3,flac,ogg,wav,mov,matroska,webm,m4a,3gp,3g2,mj2"] : []),
     ...(tone
       ? ["-f", "lavfi", "-i", "sine=frequency=440:duration=2"]
       : ["-i", "pipe:0"]),
@@ -57,7 +58,7 @@ function audio(url, offset = 0, report = () => {}, metadata = () => {}) {
     "s16le",
     "pipe:1",
   ]);
-  const yt = tone
+  const yt = tone || media
     ? null
     : child(
         "python",
@@ -85,6 +86,7 @@ function audio(url, offset = 0, report = () => {}, metadata = () => {}) {
         ],
         { env: { ...safeEnv, PYTHONPATH: __dirname + "/vendor" } },
       );
+  const controller = new AbortController();
   ff.stdin.on("error", () => {});
   yt?.stdout.once("data", collectMetadata);
   yt?.stdout.pipe(ff.stdin);
@@ -112,12 +114,24 @@ function audio(url, offset = 0, report = () => {}, metadata = () => {}) {
       yt?.kill();
     });
   }
+  if (media) {
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    ff.stdout.once("data", () => clearTimeout(timeout));
+    require("./sources").feed(media,ff.stdin,controller.signal).catch(error => {
+      if (!cancelled) {
+        report({process:media.provider,stderr:"backup stream unavailable",code:controller.signal.aborted ? "START_TIMEOUT" : error.code || error.name});
+        ff.stdin.destroy();
+        ff.kill();
+      }
+    }).finally(()=>clearTimeout(timeout));
+  }
   const r = v.createAudioResource(ff.stdout, {
     inlineVolume: true,
     inputType: v.StreamType.Raw,
   });
   const close = () => {
     cancelled = true;
+    controller.abort();
     ff.kill();
     yt?.kill();
     if (metaFile) {

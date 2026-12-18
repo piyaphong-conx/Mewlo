@@ -121,7 +121,7 @@ else {
     let database = false;
     try { database = db.prepare("SELECT 1 AS ok").get().ok === 1; } catch {}
     return {discord: client.isReady(), relay: !process.env.RELAY_SECRET || !!notifyEdge.isReady?.(),
-      database, sourceWaitMs: require("./source-health").remaining()};
+      database, sources:require("./sources").status(), sourceWaitMs: require("./source-health").remaining()};
   };
   const a = webServer(rooms, true, 3780, "http://127.0.0.1:3780", health);
   const purge = () => db.prepare("DELETE FROM usage_log WHERE time < ?").run(Date.now() - 365 * 86400000);

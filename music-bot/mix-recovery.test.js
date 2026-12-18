@@ -2,8 +2,9 @@ const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const {DatabaseSync} = require("node:sqlite");
 
-test("one Mix import resumes after a shared pause, retaining rejected videos", t => {
+test("one Mix import resumes after a shared pause, retaining rejected videos", async t => {
   t.mock.timers.enable({apis:["setTimeout","Date"], now:10000000});
+  t.mock.method(require("./sources"),"lookup",async()=>undefined);
   const starts = [];
   t.mock.method(require("./audio"), "audio", (url, offset, report, metadata) => {
     starts.push({url,report,metadata});
@@ -24,6 +25,7 @@ test("one Mix import resumes after a shared pause, retaining rejected videos", t
     assert.equal(starts[i].url,items[i].url);
     starts[i].report({stderr:"Sign in to confirm you're not a bot"});
     r.finish();
+    await Promise.resolve();
     if(i<2) t.mock.timers.tick(10000);
   }
   t.mock.timers.tick(299999);

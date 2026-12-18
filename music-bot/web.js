@@ -133,6 +133,8 @@ function webServer(rooms, admin, port, origin, health) {
       count: r.count,
       connected: !!r.conn,
       recovering: !!r.recovering,
+      findingBackup: !!r.lookup,
+      provider: r.current?.provider,
       autoPending: !!(r.nextTimer || r.waiting),
       paused: r.p.state.status === "paused",
       playbackState: r.p.state.status,

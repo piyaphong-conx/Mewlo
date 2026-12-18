@@ -1,3 +1,4 @@
+const sources = require("./sources");
 const sourceHealth = require("./source-health");
 const pl = require("./playlists");
 const v = require("@discordjs/voice");
@@ -73,6 +74,7 @@ class Session {
       }
       this.save();
       this.post();
+      sources.prepare(this.s.queue[0]);
     });
     this.p.on("error", (e) => {
       if (this.current) this.current.failed = true;
@@ -169,6 +171,11 @@ class Session {
     this.audit("playback_end", {...plain(t), failed: !!t.failed, skipped: !!t.skipped, playedMs: t.r.playbackDuration || 0});
     this.s.last = t.owner;
     const ok = t.r.playbackDuration && !t.failed;
+    if (!t.skipped && t.provider) {
+      sources.result(t.provider,t.url,!!ok);
+      this.audit("source_result",{track:t.key,provider:t.provider,playedMs:t.r.playbackDuration,ok:!!ok});
+    }
+    if (ok) delete t.notBefore;
     if (ok)
       this.s.history = [
         { ...plain(t), at: Date.now() },
@@ -191,6 +198,38 @@ class Session {
       this.jump = null;
       if (i > 0) this.s.queue.unshift(...this.s.queue.splice(i, 1));
     }
+    if (!ok && !t.skipped && t.provider === "library") {
+      this.s.queue.unshift(plain(t));
+      this.save("ไฟล์ในคลังเล่นไม่ได้ • เปลี่ยนแหล่งเสียง");
+      this.next();
+      return;
+    }
+    if (!ok && !t.skipped && t.provider === "youtube") {
+      const item = {...plain(t),offset:0};
+      if (!t.sourceBlocked && !t.startRetry && !t.r.playbackDuration) item.startRetry=1;
+      else item.notBefore ||= Date.now()+300000;
+      this.s.queue.unshift(item);
+      this.lookup = item;
+      this.save("กำลังหาเสียงสำรอง • " + t.title);
+      sources.lookup(t.url).then(media => {
+        if (this.lookup !== item) return;
+        this.lookup = null;
+        const index=this.s.queue.indexOf(item);
+        if(index>=0) {
+          this.audit("backup_lookup",{track:t.key,matched:!!media});
+          if(media) item.useArchive=true;
+          else if(item.notBefore) this.s.queue.push(...this.s.queue.splice(index,1));
+          else this.retryAt=Date.now()+3000;
+          this.save(media ? "พบเสียงสำรอง • "+t.title : "ไม่พบเสียงสำรอง • "+t.title);
+        }
+        this.next();
+      });
+      return;
+    }
+    if (!ok && !t.skipped && t.provider === "archive") {
+      t.sourceBlocked=true;
+      t.notBefore ||= Date.now()+300000;
+    }
     if (t.sourceBlocked) {
       this.s.queue.push({...plain(t), offset: 0});
     } else if (!ok && !t.r.playbackDuration && !t.skipped && t.url !== "!tone" && !t.startRetry) {
@@ -204,6 +243,7 @@ class Session {
   leave(keep = true, reason = "") {
     clearTimeout(this.nextTimer);
     this.nextTimer = null;
+    this.lookup = null;
     this.retryAt = 0;
     this.cancelMonitor?.();
     this.cancelMonitor = null;
@@ -273,7 +313,26 @@ class Session {
     this.nextTimer.unref?.();
   }
   async next(joinOnly = false) {
-    const wait = Math.max(sourceHealth.remaining(), (this.retryAt || 0) - Date.now());
+    if(this.lookup && !joinOnly) return;
+    const cooldown=sourceHealth.remaining();
+    const backup = track => sources.library(track.url) ||
+      ((track.useArchive || cooldown || track.notBefore>Date.now() || sourceHealth.deferUntil(track.url)) && sources.cached(track.url));
+    const blocked = cooldown && !this.s.queue.some(backup);
+    if (blocked && !joinOnly && !this.current && !this.hold && !this.s.disabled && this.count) {
+      const item = this.s.queue.find(t=>sources.configured(t.url));
+      if (item) {
+        this.lookup = item;
+        this.save();
+        sources.lookup(item.url).then(() => {
+          if(this.lookup !== item) return;
+          this.lookup = null;
+          this.save();
+          this.next();
+        });
+        return;
+      }
+    }
+    const wait = Math.max(blocked ? cooldown : 0, (this.retryAt || 0) - Date.now());
     if (!joinOnly && wait > 0 && !this.current && !this.hold && this.s.queue.length && !this.s.disabled) {
       this.scheduleNext(wait);
       return;
@@ -308,28 +367,34 @@ class Session {
     if (this.conn.state.status !== "ready" || !this.conn.state.subscription)
       return;
     if (joinOnly || !this.s.queue.length) return;
-    const readyAt = track => Math.max(track.notBefore || 0, sourceHealth.deferUntil(track.url));
+    const readyAt = track => backup(track) ? 0 : Math.max(track.notBefore || 0,
+      sourceHealth.deferUntil(track.url), cooldown ? Date.now()+cooldown : 0);
     const index = this.s.queue.findIndex(track => readyAt(track) <= Date.now());
     if (index < 0) {
       this.scheduleNext(Math.max(1, Math.min(...this.s.queue.map(readyAt)) - Date.now()));
       return;
     }
-    const spacing = this.s.queue[index]?.url === "!tone" ? 0 : sourceHealth.reserve();
+    const media=backup(this.s.queue[index]) || undefined;
+    const spacing = media || this.s.queue[index]?.url === "!tone" ? 0 : sourceHealth.reserve();
     if (spacing > 0) {
       this.scheduleNext(spacing);
       return;
     }
     const [t] = this.s.queue.splice(index, 1);
-    delete t.notBefore;
+    clearTimeout(this.nextTimer);
+    this.nextTimer=null;
+    if(!media) delete t.notBefore;
+    t.provider=media?.provider || (t.url==="!tone" ? null : "youtube");
+    this.audit("source_start",{track:t.key,provider:t.provider});
     this.current = Object.assign(t, audio(t.url, t.offset || 0, detail => {
       t.failed = true;
-      if (sourceHealth.limited(detail.stderr)) {
+      if (!media && sourceHealth.limited(detail.stderr)) {
         const until = sourceHealth.note(detail.stderr, t.url);
         t.notBefore = Date.now() + 300000;
         this.audit("source_cooldown", {until: until || t.notBefore, shared: !!until, track: t.key});
         t.sourceBlocked = true;
-        this.save(until ? "YouTube จำกัดคำขอต่อเนื่อง • พักคำขอทุกห้องและเก็บเพลงไว้" :
-          "YouTube ปฏิเสธเพลงนี้ • เก็บไว้ลองใหม่ใน 5 นาทีและเล่นเพลงอื่นต่อ");
+        this.save(until ? "พักคำขอ YouTube ทุกห้อง • ตรวจแหล่งสำรอง" :
+          "YouTube ปฏิเสธเพลงนี้ • ตรวจแหล่งสำรอง");
       }
       this.audit("audio_error", {track: plain(t), ...detail});
       console.error(JSON.stringify({event: "audio_error", room: this.id, track: t.key, ...detail}));
@@ -341,12 +406,12 @@ class Session {
       sourceHealth.success();
       this.audit("source_metadata", {track: t.key, duration: t.duration, extractor: "playback"});
       this.save();
-    }));
+    },media));
     this.manual = false;
     t.r.volume.setVolume(this.s.volume / 100);
     this.p.play(t.r);
     this.armLoading();
-    this.save("เริ่มเล่น " + t.title);
+    this.save((media ? "เล่นจากแหล่งสำรอง " : "เริ่มเล่น ") + t.title);
   }
   armLoading() {
     clearTimeout(this.loading);

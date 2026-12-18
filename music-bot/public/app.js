@@ -237,7 +237,7 @@ function row(t, i, history = false) {
     "</b><small>" +
     (history && t.at ? when(t.at) + " · " : "") +
     esc(t.by) +
-    (t.notBefore > Date.now() ? " · รอ YouTube อนุญาต" : "") +
+    (t.notBefore > Date.now() ? " · รอลองใหม่" : "") +
     (timed(t) ? " · " + fmt(t.duration) : "") +
     "</small></div>" +
     (history
@@ -292,14 +292,17 @@ function listeningInfo() {
 function noticeText() {
   const wait = Math.ceil(((d.sourceResumeAt || 0) - Date.now()) / 1000);
   const retry = Math.ceil(((d.retryAt || 0) - Date.now()) / 1000);
+  if(d.findingBackup) return 'กำลังค้นหาเสียงสำรองสำหรับเพลงเดิม…';
   if(d.recovering) return 'กำลังเชื่อมต่อห้องเสียง Discord อีกครั้ง…';
+  if(d.current && ["archive","library"].includes(d.provider))
+    return (d.provider==="library" ? "คลังเพลง" : "Internet Archive · CC0") + " · " + esc(d.current.title);
   if(!d.current && d.queue.length && d.connected === false && d.autoPending === false)
     return 'บอตไม่ได้อยู่ในห้องเสียง Discord · ใช้ /resume เพื่อเล่นคิวเดิม' +
       (wait > 0 ? ' · พักคำขอ YouTube อีก ' + fmt(wait) : '');
   if(!d.current && wait > 0) return icon("clock") + 'Mewlo พักคำขอ YouTube · ' +
     (d.count && d.queue.length ? 'ลองใหม่ใน ' : 'เหลือเวลา ') + fmt(wait);
   if(retry > 0) return icon("refresh-cw") + 'กำลังลองเปิดเพลงเดิมอีกครั้งใน ' + retry + ' วินาที';
-  if(!d.current && d.queue.length && d.queue.every(t=>t.notBefore>Date.now())) return 'เพลงในคิวถูก YouTube ปฏิเสธ · ลองใหม่ใน ' + fmt((Math.min(...d.queue.map(t=>t.notBefore))-Date.now())/1000);
+  if(!d.current && d.queue.length && d.queue.every(t=>t.notBefore>Date.now())) return 'ยังเปิดเพลงในคิวไม่ได้ · ลองใหม่ใน ' + fmt((Math.min(...d.queue.map(t=>t.notBefore))-Date.now())/1000);
   if(sending) return 'รับลิงก์แล้ว กำลังส่งคำขอ…';
   if(requestStatus?.room === room) {
     if(requestStatus.error) return esc(requestStatus.text);
@@ -450,7 +453,11 @@ function adminStatus() {
  (h ? [["Discord",h.discord],["เว็บ relay",h.relay],["ฐานข้อมูล",h.database]].map(([label,ok])=>
  '<div class="health-item ' + (ok ? 'ok' : 'bad') + '">' + icon(ok ? 'circle-check' : 'circle-alert') + '<span>' + label + '<small>' + (ok ? 'พร้อมใช้งาน' : 'ตรวจพบปัญหา') + '</small></span></div>').join('') : '<p>กำลังตรวจสถานะระบบ</p>') +
  '</div>' + (h?.sourceWaitMs > 0 ? '<p>พักคำขอ YouTube อีก ' + fmt(h.sourceWaitMs/1000) + '</p>' : '') +
- '<h3>ปัญหาล่าสุดของห้องนี้</h3>' + (issues.length ? issues.map(e=>'<p class="recent-issue"><small>' + esc(when(e.time)) + '</small> ' + esc(e.action) + '</p>').join('') : '<p class="muted">ไม่มีข้อผิดพลาดในประวัติที่แสดง</p>') + '</section>';
+  (h?.sources ? '<p>คลังเพลง ' + h.sources.library.count + ' ไฟล์ · Internet Archive ' +
+     (h.sources.archive.waitMs ? 'พักการค้นหาชั่วคราว' : 'จับคู่ไว้ ' + h.sources.archive.mapped + ' เพลง') + '</p><p>ผลเล่นล่าสุด · ' +
+     [['youtube','YouTube'],['library','คลังเพลง'],['archive','Internet Archive']].map(([key,label])=>
+       label + ' ' + ({ok:'สำเร็จ',failed:'ไม่สำเร็จ'}[h.sources[key].lastPlay] || 'ยังไม่มีข้อมูล')).join(' · ') + '</p>' : '') +
+  '<h3>ปัญหาล่าสุดของห้องนี้</h3>' + (issues.length ? issues.map(e=>'<p class="recent-issue"><small>' + esc(when(e.time)) + '</small> ' + esc(e.action) + '</p>').join('') : '<p class="muted">ไม่มีข้อผิดพลาดในประวัติที่แสดง</p>') + '</section>';
 }
 function other() {
   // guests have no top navigation, so they keep a way back
