@@ -324,7 +324,7 @@ test("YouTube rate limit keeps failed song and stops draining the queue", async 
   r.finish();
   await r.next();
   assert.equal(r.current,null);
-  assert.deepEqual(r.s.queue.map(t=>t.key),["blocked","next"]);
+  assert.deepEqual(r.s.queue.map(t=>t.key),["next","blocked"]);
   assert.equal(db.prepare("SELECT count(*) AS n FROM usage_log WHERE kind='playback_end'").get().n,1);
 });
 test("startup failure retries once without submitting a second link", t => {
@@ -358,4 +358,16 @@ test("source cooldown schedules continuation and leave cancels it", t => {
   r.leave();
   t.mock.timers.tick(1000);
   assert.equal(resumed,1);
+});
+test("deferred YouTube video is retained after playable queued tracks", async t => {
+  const {r,db}=fixture();
+  r.s.queue=[{key:"ready",title:"Ready",url:"https://www.youtube.com/watch?v=Jg8YnXJ_kv4"}];
+  const deferredAt=Date.now()+300000;
+  r.current={key:"denied",title:"Denied",url:"https://www.youtube.com/watch?v=Be7uzJvscl4",
+    failed:true,sourceBlocked:true,notBefore:deferredAt,r:{playbackDuration:0},close(){}};
+  r.finish();
+  assert.deepEqual(r.s.queue.map(x=>x.key),["ready","denied"]);
+  assert.equal(r.s.queue[1].notBefore,deferredAt);
+  const saved=JSON.parse(db.prepare("SELECT state FROM rooms").get().state);
+  assert.equal(saved.queue[1].notBefore,deferredAt);
 });

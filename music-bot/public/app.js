@@ -237,6 +237,7 @@ function row(t, i, history = false) {
     "</b><small>" +
     (history && t.at ? when(t.at) + " · " : "") +
     esc(t.by) +
+    (t.notBefore > Date.now() ? " · รอ YouTube อนุญาต" : "") +
     (timed(t) ? " · " + fmt(t.duration) : "") +
     "</small></div>" +
     (history
@@ -293,6 +294,7 @@ function noticeText() {
   const retry = Math.ceil(((d.retryAt || 0) - Date.now()) / 1000);
   if(wait > 0) return icon("clock") + 'YouTube จำกัดคำขอ · เริ่มต่ออัตโนมัติใน ' + fmt(wait);
   if(retry > 0) return icon("refresh-cw") + 'กำลังลองเปิดเพลงเดิมอีกครั้งใน ' + retry + ' วินาที';
+  if(!d.current && d.queue.length && d.queue.every(t=>t.notBefore>Date.now())) return 'เพลงในคิวถูก YouTube ปฏิเสธ · ลองใหม่ใน ' + fmt((Math.min(...d.queue.map(t=>t.notBefore))-Date.now())/1000);
   if(sending) return 'รับลิงก์แล้ว กำลังส่งคำขอ…';
   if(requestStatus?.room === room) {
     if(requestStatus.error) return esc(requestStatus.text);

@@ -19,3 +19,13 @@ test("source spacing affects rapid starts and success resets escalating backoff"
  gate.success(end+1);
  assert.equal(gate.block(end+2)-(end+2),300000);
 });
+test("one denied video does not block other tracks; consecutive distinct denials do",()=>{
+ const gate=require("./source-health"),now=Date.now()+14400000;
+ gate.success(now);
+ assert.equal(gate.note("Sign in to confirm you're not a bot","a",now),0);
+ assert.equal(gate.remaining(now),0);
+ assert.equal(gate.note("Sign in to confirm you're not a bot","b",now+1000),now+301000);
+ gate.success(now+400000);
+ assert.equal(gate.note("Sign in to confirm you're not a bot","c",now+400001),0);
+ assert.ok(gate.note("HTTP Error 429","c",now+400002)>now+400002);
+});

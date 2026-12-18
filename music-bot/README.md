@@ -91,3 +91,5 @@ Reducing YouTube requests
 - Title lookups are cached for one hour and concurrent lookups share a request.
 - New playback extractions across rooms are spaced at least five seconds apart. Ordinary full songs already exceed this interval.
 - Extractor, download and fragment retries are bounded. Successful extraction resets cooldown escalation, but does not cancel another active block.
+
+A single video confirmation error is deferred for five minutes while other playable queued tracks continue. HTTP 429 or confirmation errors on two different videos within one minute activate the shared cooldown.

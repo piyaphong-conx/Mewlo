@@ -30,10 +30,10 @@ function fair(q, last) {
 }
 function plain(t) {
   if (t) {
-    const { key, title, url, owner, by, offset = 0, seq, duration } = t;
+    const { key, title, url, owner, by, offset = 0, seq, duration, notBefore } = t;
     return duration === undefined
-      ? { key, title, url, owner, by, offset, seq }
-      : { key, title, url, owner, by, offset, seq, duration };
+      ? { key, title, url, owner, by, offset, seq, ...(notBefore ? {notBefore} : {}) }
+      : { key, title, url, owner, by, offset, seq, duration, ...(notBefore ? {notBefore} : {}) };
   }
 }
 class Session {
@@ -192,7 +192,7 @@ class Session {
       if (i > 0) this.s.queue.unshift(...this.s.queue.splice(i, 1));
     }
     if (t.sourceBlocked) {
-      this.s.queue.unshift({...plain(t), offset: 0});
+      this.s.queue.push({...plain(t), offset: 0});
     } else if (!ok && !t.r.playbackDuration && !t.skipped && t.url !== "!tone" && !t.startRetry) {
       this.s.queue.unshift({...plain(t), startRetry: 1});
       this.retryAt = Date.now() + 3000;
@@ -306,19 +306,29 @@ class Session {
     }
     if (this.conn.state.status !== "ready" || !this.conn.state.subscription)
       return;
-    const spacing = this.s.queue[0]?.url === "!tone" ? 0 : sourceHealth.reserve();
+    if (!this.s.queue.length) return;
+    const readyAt = track => Math.max(track.notBefore || 0, sourceHealth.deferUntil(track.url));
+    const index = this.s.queue.findIndex(track => readyAt(track) <= Date.now());
+    if (index < 0) {
+      this.scheduleNext(Math.max(1, Math.min(...this.s.queue.map(readyAt)) - Date.now()));
+      return;
+    }
+    const spacing = this.s.queue[index]?.url === "!tone" ? 0 : sourceHealth.reserve();
     if (spacing > 0) {
       this.scheduleNext(spacing);
       return;
     }
-    const t = this.s.queue.shift();
+    const [t] = this.s.queue.splice(index, 1);
+    delete t.notBefore;
     this.current = Object.assign(t, audio(t.url, t.offset || 0, detail => {
       t.failed = true;
       if (sourceHealth.limited(detail.stderr)) {
-        const until = sourceHealth.block();
-        this.audit("source_cooldown", {until, shared: true});
+        const until = sourceHealth.note(detail.stderr, t.url);
+        t.notBefore = Date.now() + 300000;
+        this.audit("source_cooldown", {until: until || t.notBefore, shared: !!until, track: t.key});
         t.sourceBlocked = true;
-        this.save("YouTube ขอการยืนยันหรือจำกัดคำขอ • พักคำขอทุกห้องและเก็บเพลงไว้");
+        this.save(until ? "YouTube จำกัดคำขอต่อเนื่อง • พักคำขอทุกห้องและเก็บเพลงไว้" :
+          "YouTube ปฏิเสธเพลงนี้ • เก็บไว้ลองใหม่ใน 5 นาทีและเล่นเพลงอื่นต่อ");
       }
       this.audit("audio_error", {track: plain(t), ...detail});
       console.error(JSON.stringify({event: "audio_error", room: this.id, track: t.key, ...detail}));
@@ -474,6 +484,7 @@ class Session {
         key: randomUUID(),
         url,
         title: url === "!tone" ? "เสียงทดสอบ" : url.slice(-11),
+        ...(sourceHealth.deferUntil(url) ? {notBefore: sourceHealth.deferUntil(url)} : {}),
         owner: id,
         by,
         seq: ++s.seq,
