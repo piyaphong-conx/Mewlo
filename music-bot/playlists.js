@@ -49,6 +49,10 @@ function start(r, user, input) {
   if (sourceHealth.remaining()) return {error: "YouTube จำกัดคำขอ กรุณารอ " + Math.ceil(sourceHealth.remaining()/1000) + " วินาที"};
   const src = source(input);
   if (!src) return { error: "กรุณาใช้ลิงก์ YouTube หรือ YouTube Music ที่มี list=" };
+  for (const job of jobs.values()) {
+    if (!job.done && job.guild === r.id && job.owner === user.id && job.sourceUrl === src.url)
+      return job;
+  }
   if (
     active >= 2 ||
     [...jobs.values()].some((j) => j.guild === r.id && !j.done)
@@ -58,6 +62,7 @@ function start(r, user, input) {
   const job = {
     id: randomUUID(),
     guild: r.id,
+    sourceUrl: src.url,
     owner: user.id,
     name: src.mix ? "YouTube Mix" : "YouTube Playlist",
     single: src.single,

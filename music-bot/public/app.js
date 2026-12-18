@@ -292,7 +292,12 @@ function listeningInfo() {
 function noticeText() {
   const wait = Math.ceil(((d.sourceResumeAt || 0) - Date.now()) / 1000);
   const retry = Math.ceil(((d.retryAt || 0) - Date.now()) / 1000);
-  if(wait > 0) return icon("clock") + 'YouTube จำกัดคำขอ · เริ่มต่ออัตโนมัติใน ' + fmt(wait);
+  if(d.recovering) return 'กำลังเชื่อมต่อห้องเสียง Discord อีกครั้ง…';
+  if(!d.current && d.queue.length && d.connected === false && d.autoPending === false)
+    return 'บอตไม่ได้อยู่ในห้องเสียง Discord · ใช้ /resume เพื่อเล่นคิวเดิม' +
+      (wait > 0 ? ' · พักคำขอ YouTube อีก ' + fmt(wait) : '');
+  if(!d.current && wait > 0) return icon("clock") + 'Mewlo พักคำขอ YouTube · ' +
+    (d.count && d.queue.length ? 'ลองใหม่ใน ' : 'เหลือเวลา ') + fmt(wait);
   if(retry > 0) return icon("refresh-cw") + 'กำลังลองเปิดเพลงเดิมอีกครั้งใน ' + retry + ' วินาที';
   if(!d.current && d.queue.length && d.queue.every(t=>t.notBefore>Date.now())) return 'เพลงในคิวถูก YouTube ปฏิเสธ · ลองใหม่ใน ' + fmt((Math.min(...d.queue.map(t=>t.notBefore))-Date.now())/1000);
   if(sending) return 'รับลิงก์แล้ว กำลังส่งคำขอ…';

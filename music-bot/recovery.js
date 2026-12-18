@@ -105,7 +105,8 @@ function monitor(session, c) {
       );
       if (state.reason === Reason.Manual) return end("ยกเลิกการเชื่อมต่อ");
       // 4014 can also indicate a move. Wait for Discord to restore, never force a join.
-      if (state.closeCode === 4014 || state.reason === Reason.WebSocketClose) {
+      if (state.closeCode === 4014 || (state.reason === Reason.WebSocketClose &&
+          ![1001, 1006, 1011, 1012, 1013, 4015].includes(state.closeCode))) {
         passive = true;
         clearTimeout(retry);
         retry = setTimeout(check, 8000);

@@ -350,6 +350,9 @@ test("source cooldown schedules continuation and leave cancels it", t => {
   const until = Date.now()+300000;
   t.mock.method(require("./source-health"), "remaining", () => Math.max(0,until-Date.now()));
   r.next();
+  assert.ok(!r.nextTimer);
+  r.s.queue.push({key:"queued",title:"Queued"});
+  r.next();
   let resumed=0;
   r.next=()=>resumed++;
   t.mock.timers.tick(300000);
@@ -370,4 +373,28 @@ test("deferred YouTube video is retained after playable queued tracks", async t 
   assert.equal(r.s.queue[1].notBefore,deferredAt);
   const saved=JSON.parse(db.prepare("SELECT state FROM rooms").get().state);
   assert.equal(saved.queue[1].notBefore,deferredAt);
+});
+test("transient websocket loss retries only in the original channel", t => {
+  const {r,c} = recoveryFixture(t);
+  c.change({status:"disconnected",reason:0,closeCode:1006});
+  t.mock.timers.tick(5000);
+  assert.equal(c.attempts,1);
+  c.change({status:"ready"});
+  assert.equal(r.recovering,false);
+  assert.equal(r.current.key,"first");
+});
+test("reuse a title from history and avoid oEmbed for a deferred song", async t => {
+  const {r}=fixture();
+  let calls=0;
+  t.mock.method(globalThis,"fetch",async()=>{ calls++; return {ok:false}; });
+  const url="https://www.youtube.com/watch?v=KnownSong01";
+  const other="https://www.youtube.com/watch?v=OtherSong02";
+  r.s.history=[{url,title:"Known Song"}];
+  t.mock.method(require("./source-health"),"deferUntil",u=>u===other?Date.now()+300000:0);
+  const user={id:"a",by:"A",admin:true};
+  r.act(user,"play",url);
+  r.act(user,"play",other);
+  assert.equal(r.s.queue[0].title,"Known Song");
+  assert.ok(r.s.queue[1].notBefore>Date.now());
+  assert.equal(calls,0);
 });

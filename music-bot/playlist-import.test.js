@@ -10,6 +10,8 @@ test("Mix extracts 25 while regular playlists retain every item beyond 500",asyn
  for(const [list,count,expected] of [["RDJg8YnXJ_kv4",30,25],["PLtest",601,601]]){
   const r={id:list,audit(){}},user={id:"test"};
   const j=pl.start(r,user,"https://www.youtube.com/watch?v=Jg8YnXJ_kv4&list="+list);
+  assert.equal(pl.start(r,user,"https://www.youtube.com/watch?v=Jg8YnXJ_kv4&list="+list),j);
+  assert.ok(pl.start(r,{id:"other"},"https://www.youtube.com/watch?v=Jg8YnXJ_kv4&list="+list).error);
   const {child,args}=children.at(-1);
   assert.equal(args.includes("--playlist-end"),list.startsWith("RD"));
   if(list.startsWith("RD"))assert.equal(args[args.indexOf("--playlist-end")+1],"25");

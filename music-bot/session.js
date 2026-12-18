@@ -203,6 +203,7 @@ class Session {
   }
   leave(keep = true, reason = "") {
     clearTimeout(this.nextTimer);
+    this.nextTimer = null;
     this.retryAt = 0;
     this.cancelMonitor?.();
     this.cancelMonitor = null;
@@ -272,8 +273,8 @@ class Session {
     this.nextTimer.unref?.();
   }
   async next(joinOnly = false) {
-    const wait = Math.max(Date.now() + sourceHealth.remaining(), this.retryAt || 0) - Date.now();
-    if (!joinOnly && wait > 0) {
+    const wait = Math.max(sourceHealth.remaining(), (this.retryAt || 0) - Date.now());
+    if (!joinOnly && wait > 0 && !this.current && !this.hold && this.s.queue.length && !this.s.disabled) {
       this.scheduleNext(wait);
       return;
     }
@@ -306,7 +307,7 @@ class Session {
     }
     if (this.conn.state.status !== "ready" || !this.conn.state.subscription)
       return;
-    if (!this.s.queue.length) return;
+    if (joinOnly || !this.s.queue.length) return;
     const readyAt = track => Math.max(track.notBefore || 0, sourceHealth.deferUntil(track.url));
     const index = this.s.queue.findIndex(track => readyAt(track) <= Date.now());
     if (index < 0) {
@@ -480,10 +481,12 @@ class Session {
       const url = cmd === "tone" ? "!tone" : parse(String(arg));
       if (!url || (cmd === "play" && url === "!tone"))
         return "ลิงก์ YouTube ไม่ถูกต้อง";
+      const hasTitle = track => track?.url === url && track.title && track.title !== url.slice(-11);
+      const known = hasTitle(t) ? t : q.find(hasTitle) || s.history.find(hasTitle);
       const item = {
         key: randomUUID(),
         url,
-        title: url === "!tone" ? "เสียงทดสอบ" : url.slice(-11),
+        title: url === "!tone" ? "เสียงทดสอบ" : known?.title || url.slice(-11),
         ...(sourceHealth.deferUntil(url) ? {notBefore: sourceHealth.deferUntil(url)} : {}),
         owner: id,
         by,
@@ -493,7 +496,7 @@ class Session {
       if (seen !== undefined) item.duration = seen;
       q.push(item);
       this.order();
-      item.metadata = title(item).then(() => this.save());
+      if (!known && !item.notBefore) item.metadata = title(item).then(() => this.save());
       event = "เพิ่มเพลง " + item.title;
     } else if (cmd === "remove") {
       const index = discord

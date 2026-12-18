@@ -132,6 +132,8 @@ function webServer(rooms, admin, port, origin, health) {
       voiceId: s.voice,
       count: r.count,
       connected: !!r.conn,
+      recovering: !!r.recovering,
+      autoPending: !!(r.nextTimer || r.waiting),
       paused: r.p.state.status === "paused",
       playbackState: r.p.state.status,
       sourceResumeAt: require("./source-health").remaining() ? Date.now() + require("./source-health").remaining() : 0,
