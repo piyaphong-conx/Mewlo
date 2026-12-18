@@ -306,6 +306,11 @@ class Session {
     }
     if (this.conn.state.status !== "ready" || !this.conn.state.subscription)
       return;
+    const spacing = this.s.queue[0]?.url === "!tone" ? 0 : sourceHealth.reserve();
+    if (spacing > 0) {
+      this.scheduleNext(spacing);
+      return;
+    }
     const t = this.s.queue.shift();
     this.current = Object.assign(t, audio(t.url, t.offset || 0, detail => {
       t.failed = true;
@@ -317,13 +322,20 @@ class Session {
       }
       this.audit("audio_error", {track: plain(t), ...detail});
       console.error(JSON.stringify({event: "audio_error", room: this.id, track: t.key, ...detail}));
+    }, info => {
+      const live = ["is_live", "is_upcoming"].includes(info.live_status);
+      t.duration = live ? null : dur.clean(info.duration);
+      dur.remember(t.url, t.duration);
+      if (info.title) t.title = require("discord.js").escapeMarkdown(String(info.title).replace(/[\r\n]/g," ")).slice(0,180);
+      sourceHealth.success();
+      this.audit("source_metadata", {track: t.key, duration: t.duration, extractor: "playback"});
+      this.save();
     }));
     this.manual = false;
     t.r.volume.setVolume(this.s.volume / 100);
     this.p.play(t.r);
     this.armLoading();
     this.save("เริ่มเล่น " + t.title);
-    this.measure(t);
   }
   armLoading() {
     clearTimeout(this.loading);
@@ -471,7 +483,6 @@ class Session {
       q.push(item);
       this.order();
       item.metadata = title(item).then(() => this.save());
-      this.measure(item);
       event = "เพิ่มเพลง " + item.title;
     } else if (cmd === "remove") {
       const index = discord

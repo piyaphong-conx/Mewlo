@@ -10,3 +10,12 @@ test("YouTube cooldown is shared and grows to a bounded 30 minutes",()=>{
  assert.equal(gate.block(now+2100000)-(now+2100000),1800000);
  assert.equal(gate.limited("Sign in to confirm you're not a bot"),true);
 });
+test("source spacing affects rapid starts and success resets escalating backoff",()=>{
+ const gate=require("./source-health"), now=Date.now()+7200000;
+ assert.equal(gate.reserve(now),0);
+ assert.equal(gate.reserve(now+1000),4000);
+ assert.equal(gate.reserve(now+5000),0);
+ const end=gate.block(now);
+ gate.success(end+1);
+ assert.equal(gate.block(end+2)-(end+2),300000);
+});

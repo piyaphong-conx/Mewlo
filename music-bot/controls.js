@@ -166,20 +166,32 @@ function panel(t, paused) {
   }
   return { embeds: [embed], components: [row] };
 }
+const titleCache = new Map(), titlePending = new Map();
 async function title(t) {
-  if (require("./source-health").remaining()) return;
   if (t.url === "!tone") return;
-  try {
-    const r = await fetch(
-      "https://www.youtube.com/oembed?format=json&url=" +
-        encodeURIComponent(t.url),
-      { signal: AbortSignal.timeout(5000) },
-    );
-    if (r.ok)
-      t.title = escapeMarkdown(
-        (await r.json()).title.replace(/[\r\n]/g, " "),
-      ).slice(0, 180);
-  } catch {}
+  const cached = titleCache.get(t.url);
+  if (cached && cached.expires > Date.now()) {
+    if (cached.title) t.title = cached.title;
+    return;
+  }
+  if (require("./source-health").remaining()) return;
+  let task = titlePending.get(t.url);
+  if (!task) {
+    task = (async () => {
+      let name = null;
+      try {
+        const r = await fetch("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent(t.url),
+          {signal: AbortSignal.timeout(5000)});
+        if (r.ok) name = escapeMarkdown((await r.json()).title.replace(/[\r\n]/g," ")).slice(0,180);
+      } catch {}
+      titleCache.set(t.url,{title:name,expires:Date.now()+(name ? 3600000 : 30000)});
+      if (titleCache.size > 2000) titleCache.delete(titleCache.keys().next().value);
+      return name;
+    })().finally(()=>titlePending.delete(t.url));
+    titlePending.set(t.url,task);
+  }
+  const name = await task;
+  if (name) t.title = name;
 }
 module.exports = { extra, commands, descriptions, list, panel, title };
 function checkControl(vc, active, key, actual) {

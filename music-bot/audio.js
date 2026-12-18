@@ -1,3 +1,4 @@
+const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const v = require("@discordjs/voice");
 const { spawn } = require("node:child_process");
 function parse(s) {
@@ -25,9 +26,20 @@ function parse(s) {
   if (/^[a-zA-Z0-9_-]{11}$/.test(id || ""))
     return "https://www.youtube.com/watch?v=" + id;
 }
-function audio(url, offset = 0, report = () => {}) {
+function audio(url, offset = 0, report = () => {}, metadata = () => {}) {
   const { DISCORD_TOKEN, RELAY_SECRET, ...safeEnv } = process.env;
   const tone = url === "!tone";
+  const metaDir = tone ? null : fs.mkdtempSync(path.join(os.tmpdir(), "mewlo-meta-"));
+  const metaFile = metaDir && path.join(metaDir, "metadata.json");
+  let readMetadata = false;
+  const collectMetadata = () => {
+    if (!metaFile || readMetadata) return;
+    try {
+      const info = JSON.parse(fs.readFileSync(metaFile, "utf8").trim());
+      readMetadata = true;
+      metadata(info);
+    } catch {}
+  };
   const child = (cmd, args, opts = {}) =>
     spawn(cmd, args, { windowsHide: true, env: safeEnv, ...opts });
   const ff = child("ffmpeg", [
@@ -55,6 +67,14 @@ function audio(url, offset = 0, report = () => {}) {
           "--ignore-config",
           "--quiet",
           "--no-playlist",
+          "--no-simulate",
+          "--print-to-file",
+          'before_dl:{"title":%(title)j,"duration":%(duration)j,"live_status":%(live_status)j}',
+          metaFile,
+          "--retries", "1",
+          "--fragment-retries", "1",
+          "--extractor-retries", "1",
+          "--socket-timeout", "15",
           "--js-runtimes",
           "node",
           "-f",
@@ -66,6 +86,7 @@ function audio(url, offset = 0, report = () => {}) {
         { env: { ...safeEnv, PYTHONPATH: __dirname + "/vendor" } },
       );
   ff.stdin.on("error", () => {});
+  yt?.stdout.once("data", collectMetadata);
   yt?.stdout.pipe(ff.stdin);
   let cancelled = false;
   for (const [name, p] of [["ffmpeg", ff], ["yt-dlp", yt]].filter(([, p]) => p)) {
@@ -99,13 +120,18 @@ function audio(url, offset = 0, report = () => {}) {
     cancelled = true;
     ff.kill();
     yt?.kill();
+    if (metaFile) {
+      try { fs.unlinkSync(metaFile); } catch {}
+      try { fs.rmdirSync(metaDir); } catch {}
+    }
   };
   r.playStream.once("close", close);
   return { r, close };
 }
 async function probe(url) {
   if (!url) throw Error("invalid URL");
-  const { r, close } = audio(url, 0, detail => console.error(JSON.stringify(detail)));
+  let info;
+  const { r, close } = audio(url, 0, detail => console.error(JSON.stringify(detail)), value => {info = value;});
   const decoder = new (require("opusscript"))(48000, 2, 2049);
   let n = 0,
     peak = 0;
@@ -120,7 +146,7 @@ async function probe(url) {
         peak = Math.max(peak, Math.abs(b.readInt16LE(i)));
       if (++n >= 250) break;
     }
-    console.log({ url, opusFrames: n, seconds: n / 50, peak });
+    console.log({ url, opusFrames: n, seconds: n / 50, peak, duration: info?.duration });
     if (!peak || n < 90) process.exitCode = 1;
   } finally {
     clearTimeout(timer);

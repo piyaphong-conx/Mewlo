@@ -33,7 +33,7 @@ test("duration parsing: seconds, live and junk", () => {
   assert.equal(dur.parseLine("300|is_live|True"), null);
 });
 
-test("duration is stored with the track when it is added and kept in plain()", async () => {
+test("manual duration lookup is persisted and reused without redundant queries", async () => {
   const restore = stub(async (u) => (u === url(1) ? 215 : null));
   try {
     const { r } = fixture();
@@ -41,6 +41,7 @@ test("duration is stored with the track when it is added and kept in plain()", a
     const t = r.s.queue[0];
     assert.equal(t.duration, undefined, "unknown until the lookup returns");
     await t.metadata;
+    await r.measure(t);
     await settle();
     assert.equal(t.duration, 215);
     assert.equal(plain(t).duration, 215);
@@ -130,4 +131,13 @@ test("elapsed uses the audio resource playbackDuration and offset, paused stays 
   assert.equal(saved.duration, 215);
   r.current = { url: url(31), key: "q", r: {} };
   assert.equal(r.positionMs(), 0, "resource without playback data is zero, not NaN");
+});
+test("concurrent length lookups for one URL share one extraction",async()=>{
+ let calls=0;
+ const restore=stub(async()=>{calls++;await settle();return 200});
+ try{
+  const a={url:url(987)},b={url:url(987)};
+  await Promise.all([dur.fill(a),dur.fill(b)]);
+  assert.equal(calls,1);assert.equal(a.duration,200);assert.equal(b.duration,200);
+ }finally{restore()}
 });

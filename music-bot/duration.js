@@ -5,6 +5,7 @@ const cache = new Map();
 const CACHE_MAX = 2000;
 let busy = false;
 const waiting = [];
+const pending = new Map();
 function clean(v) {
   const n = Number(v);
   return v != null && v !== "" && Number.isFinite(n) && n > 0 && n < 172800
@@ -91,10 +92,13 @@ async function drain() {
 }
 function lookup(url) {
   if (cache.has(url)) return Promise.resolve(cache.get(url));
-  return new Promise((resolve) => {
+  if (pending.has(url)) return pending.get(url);
+  const request = new Promise((resolve) => {
     waiting.push({ url, resolve });
     drain();
-  });
+  }).finally(() => pending.delete(url));
+  pending.set(url, request);
+  return request;
 }
 // Fill t.duration when it is still undefined. Never throws; resolves true if it changed.
 async function fill(t) {

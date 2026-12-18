@@ -85,3 +85,9 @@ Operations
 - ops/backup.py uses SQLite online backup, checks integrity and restores into a temporary database. Local backups in /var/backups/mewlo retain 30 days. These backups share the VPS disk and do not cover loss of the entire VPS.
 - ops/mewlo-backup.timer runs at 03:30 Asia/Bangkok daily, including missed runs after reboot.
 - Export with docker exec max-music-music-1 node export-history.cjs. Output is data/usage-history.jsonl, streamed one row at a time.
+
+Reducing YouTube requests
+- Playback reads title and duration from the same yt-dlp extraction that streams audio. Queued single links can show an unknown duration until playback starts. Playlist durations already provided by YouTube are retained.
+- Title lookups are cached for one hour and concurrent lookups share a request.
+- New playback extractions across rooms are spaced at least five seconds apart. Ordinary full songs already exceed this interval.
+- Extractor, download and fragment retries are bounded. Successful extraction resets cooldown escalation, but does not cancel another active block.
