@@ -398,3 +398,50 @@ test("reuse a title from history and avoid oEmbed for a deferred song", async t 
   assert.ok(r.s.queue[1].notBefore>Date.now());
   assert.equal(calls,0);
 });
+test("early EOF recovers once from accumulated playback, then defers with position", async t => {
+  const {r,db}=fixture();
+  t.mock.method(require("./sources"),"lookup",async()=>undefined);
+  const starts=[];
+  r.next=()=>starts.push(r.s.queue[0]?.key);
+  const track={key:"interrupted",title:"Song",provider:"youtube",duration:231,
+    url:"https://www.youtube.com/watch?v=vmjtCLtfzH0",offset:100};
+  r.current={...track,r:{playbackDuration:77920},close(){}};
+  r.finish();
+  assert.equal(r.s.history.length,0);
+  assert.equal(r.s.queue[0].offset,177);
+  assert.equal(JSON.parse(db.prepare("SELECT state FROM rooms").get().state).queue[0].offset,177);
+  assert.equal(r.s.queue[0].resumeAttempt,1);
+  r.current={...r.s.queue.shift(),provider:"youtube",failed:true,r:{playbackDuration:10000},close(){}};
+  r.finish();
+  await Promise.resolve();
+  assert.equal(r.s.queue[0].offset,187);
+  assert.ok(r.s.queue[0].notBefore>Date.now());
+  assert.equal(starts.length,2);
+});
+test("skip, live streams and natural endings never trigger early EOF recovery", () => {
+  for(const details of [{skipped:true,duration:220},{duration:null},{duration:181}]) {
+    const {r}=fixture();
+    r.current={key:"a",title:"Song",provider:"youtube",url:"a",...details,r:{playbackDuration:179000},close(){}};
+    r.finish();
+    assert.equal(r.s.queue.length,0);
+  }
+});
+test("empty-room timeout arms playback on return but respects manual pause and leave", t => {
+  t.mock.timers.enable({apis:["setTimeout","Date"],now:100});
+  for(const mode of ["auto","pause","leave"]) {
+    const {r}=fixture();
+    let count=0,starts=0;
+    Object.defineProperty(r,"count",{get:()=>count});
+    r.conn={state:{status:"ready"},destroy(){}};
+    r.s.queue.push({key:"queued",title:"Song"});
+    r.manual=mode==="pause";
+    r.audience();
+    t.mock.timers.tick(900000);
+    assert.equal(r.conn,null);
+    if(mode==="leave") r.leave();
+    r.next=()=>starts++;
+    count=1;
+    r.audience();
+    assert.equal(starts,mode==="auto"?1:0);
+  }
+});

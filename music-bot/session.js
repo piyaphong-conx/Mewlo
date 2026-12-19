@@ -168,6 +168,15 @@ class Session {
     this.current = null;
     clearTimeout(this.loading);
     this.retire(t);
+    const played = t.r.playbackDuration || 0;
+    const position = (t.offset || 0) + played / 1000;
+    const remaining = t.duration - position;
+    const interrupted = !t.skipped && !t.sourceBlocked && t.provider === "youtube" &&
+      played > 0 && Number.isFinite(t.duration) && remaining > 5;
+    if (interrupted) {
+      t.failed = true;
+      this.audit("early_end", {track:t.key,position,duration:t.duration,attempt:t.resumeAttempt || 0});
+    }
     this.audit("playback_end", {...plain(t), failed: !!t.failed, skipped: !!t.skipped, playedMs: t.r.playbackDuration || 0});
     this.s.last = t.owner;
     const ok = t.r.playbackDuration && !t.failed;
@@ -205,7 +214,19 @@ class Session {
       return;
     }
     if (!ok && !t.skipped && t.provider === "youtube") {
-      const item = {...plain(t),offset:0};
+      const item = plain(t);
+      if (interrupted) {
+        item.offset = Math.floor(position);
+        if (!t.resumeAttempt) {
+          item.resumeAttempt = 1;
+          item.startRetry = 1;
+          this.s.queue.unshift(item);
+          this.retryAt = Date.now()+3000;
+          this.save("เสียงขาด • ลองเล่นต่อจากวินาทีที่ " + item.offset);
+          this.next();
+          return;
+        }
+      }
       if (!t.sourceBlocked && !t.startRetry && !t.r.playbackDuration) item.startRetry=1;
       else item.notBefore ||= Date.now()+300000;
       this.s.queue.unshift(item);
@@ -231,7 +252,7 @@ class Session {
       t.notBefore ||= Date.now()+300000;
     }
     if (t.sourceBlocked) {
-      this.s.queue.push({...plain(t), offset: 0});
+      this.s.queue.push(plain(t));
     } else if (!ok && !t.r.playbackDuration && !t.skipped && t.url !== "!tone" && !t.startRetry) {
       this.s.queue.unshift({...plain(t), startRetry: 1});
       this.retryAt = Date.now() + 3000;
@@ -289,7 +310,15 @@ class Session {
         this.emptySince = Date.now();
         this.p.pause();
         this.emptyTimer = setTimeout(() => {
-          if (!this.count) this.leave(true, "ไม่มีผู้ฟังครบ 15 นาที");
+          if (!this.count) {
+            const resumeOnReturn = !this.manual && !this.hold && !this.s.disabled &&
+              !!(this.current || this.s.queue.length);
+            this.leave(true, "ไม่มีผู้ฟังครบ 15 นาที");
+            if (resumeOnReturn) {
+              this.waiting = true;
+              this.save("รอผู้ฟังกลับเข้าห้องเดิมเพื่อเล่นคิวต่อ");
+            }
+          }
         }, 900000);
         this.save("พักอัตโนมัติ • ไม่มีผู้ฟัง");
       }

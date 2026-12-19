@@ -72,8 +72,10 @@ function audio(url, offset = 0, report = () => {}, metadata = () => {}, media) {
           "--print-to-file",
           'before_dl:{"title":%(title)j,"duration":%(duration)j,"live_status":%(live_status)j}',
           metaFile,
-          "--retries", "1",
-          "--fragment-retries", "1",
+          "--retries", "3",
+          "--retry-sleep", "http:exp=1:4",
+          "--fragment-retries", "3",
+          "--retry-sleep", "fragment:exp=1:4",
           "--extractor-retries", "1",
           "--socket-timeout", "15",
           "--js-runtimes",
@@ -89,7 +91,9 @@ function audio(url, offset = 0, report = () => {}, metadata = () => {}, media) {
   const controller = new AbortController();
   ff.stdin.on("error", () => {});
   yt?.stdout.once("data", collectMetadata);
-  yt?.stdout.pipe(ff.stdin);
+  // Read ahead compressed audio, bounded per session. Never store it on disk.
+  const buffer = yt && new (require("node:stream").PassThrough)({highWaterMark: 1024 * 1024});
+  if (yt) yt.stdout.pipe(buffer).pipe(ff.stdin);
   let cancelled = false;
   for (const [name, p] of [["ffmpeg", ff], ["yt-dlp", yt]].filter(([, p]) => p)) {
     let stderr = "";
@@ -132,6 +136,7 @@ function audio(url, offset = 0, report = () => {}, metadata = () => {}, media) {
   const close = () => {
     cancelled = true;
     controller.abort();
+    buffer?.destroy();
     ff.kill();
     yt?.kill();
     if (metaFile) {
